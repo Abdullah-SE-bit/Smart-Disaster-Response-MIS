@@ -1,0 +1,1004 @@
+================================================================
+SMART DISASTER RESPONSE MIS
+Sequence Diagrams — All Use Cases (Main Success Scenario)
+Mermaid Format — Paste each block at https://mermaid.live
+================================================================
+
+
+────────────────────────────────────────────────────────────────
+UC-01: User Login
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor User
+    participant UI as React Frontend
+    participant AC as AuthController
+    participant AS as AuthService
+    participant UR as UserRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    User->>UI: Enter username & password
+    UI->>AC: POST /api/auth/login {username, password}
+    AC->>AS: authenticate(username, password)
+    AS->>UR: findByUsername(username)
+    UR->>DB: SELECT * FROM Users WHERE username = ?
+    DB-->>UR: User record
+    UR-->>AS: User object
+    AS->>AS: BCrypt.verify(password, passwordHash)
+    AS->>AS: generateJWT(userId, role)
+    AS->>AL: log(userId, "LOGIN_SUCCESS", "Users", userId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    AS-->>AC: JWT token + role
+    AC-->>UI: 200 OK {token, role, fullName}
+    UI->>UI: Store JWT in localStorage
+    UI-->>User: Redirect to role-specific dashboard
+
+
+────────────────────────────────────────────────────────────────
+UC-02: User Logout
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor User
+    participant UI as React Frontend
+    participant AC as AuthController
+    participant AS as AuthService
+    participant TBL as TokenBlacklist
+    participant AL as AuditLog
+    participant DB as SQL Server
+
+    User->>UI: Click Logout button
+    UI->>AC: POST /api/auth/logout {JWT token}
+    AC->>AS: logout(token)
+    AS->>AS: extractUserId(token)
+    AS->>TBL: blacklistToken(token)
+    TBL->>DB: INSERT INTO TokenBlacklist
+    DB-->>TBL: OK
+    AS->>AL: log(userId, "LOGOUT", "Users", userId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    AS-->>AC: Success
+    AC-->>UI: 200 OK
+    UI->>UI: Clear localStorage (JWT, role)
+    UI-->>User: Redirect to Login page
+
+
+────────────────────────────────────────────────────────────────
+UC-03: Manage User Accounts
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant UC as UserController
+    participant US as UserService
+    participant UR as UserRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Admin->>UI: Fill new user form (name, email, role)
+    UI->>UC: POST /api/admin/users {userData} + JWT
+    UC->>UC: @PreAuthorize("ADMIN") — validate JWT
+    UC->>US: createUser(userData)
+    US->>US: validateUniqueUsername(username)
+    US->>US: BCrypt.hash(temporaryPassword)
+    US->>UR: save(newUser)
+    UR->>DB: INSERT INTO Users
+    DB-->>UR: user_id generated
+    UR-->>US: Saved User object
+    US->>AL: log(adminId, "CREATE_USER", "Users", newUserId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    US->>US: sendTempPasswordEmail(email)
+    US-->>UC: New user created
+    UC-->>UI: 201 Created {userId, username}
+    UI-->>Admin: "User created successfully"
+
+
+────────────────────────────────────────────────────────────────
+UC-04: Submit Emergency Report
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant EC as EmergencyController
+    participant ES as EmergencyService
+    participant ER as EmergencyRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Operator->>UI: Fill report form (location, type, severity)
+    UI->>EC: POST /api/reports {reportData} + JWT
+    EC->>EC: @PreAuthorize validate JWT & role
+    EC->>ES: createReport(reportData, userId)
+    ES->>ES: validate(reportData)
+    ES->>ES: set reportedAt = NOW(), status = PENDING
+    ES->>ER: save(report)
+    ER->>DB: INSERT INTO EmergencyReports
+    DB-->>ER: report_id generated
+    ER-->>ES: Saved Report object
+    ES->>AL: log(userId, "SUBMIT_REPORT", "EmergencyReports", reportId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    ES-->>EC: Report {reportId}
+    EC-->>UI: 201 Created {reportId, status: PENDING}
+    UI-->>Operator: "Report #ID submitted successfully"
+
+
+────────────────────────────────────────────────────────────────
+UC-05: View and Filter Emergency Reports
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor User
+    participant UI as React Frontend
+    participant EC as EmergencyController
+    participant ES as EmergencyService
+    participant ER as EmergencyRepository
+    participant DB as SQL Server
+
+    User->>UI: Navigate to Incidents Dashboard
+    UI->>EC: GET /api/reports?type=FLOOD&severity=HIGH + JWT
+    EC->>EC: @PreAuthorize validate JWT & role
+    EC->>ES: getReports(filterParams, userRole)
+    ES->>ES: buildQueryFromFilters(filterParams)
+    ES->>ER: findByFilters(type, severity, status)
+    ER->>DB: SELECT FROM EmergencyReports WHERE ...\n(uses idx_report_type_severity index)
+    DB-->>ER: Filtered report rows
+    ER-->>ES: List of Report objects
+    ES->>ES: applyRoleVisibility(reports, userRole)
+    ES-->>EC: Filtered report list
+    EC-->>UI: 200 OK [reportList]
+    UI->>UI: Render sortable table (CRITICAL first)
+    UI-->>User: Display filtered incident list
+
+
+────────────────────────────────────────────────────────────────
+UC-06: Update Emergency Report Status
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant EC as EmergencyController
+    participant ES as EmergencyService
+    participant ER as EmergencyRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Operator->>UI: Open report, select new status (ACTIVE)
+    UI->>EC: PATCH /api/reports/{id}/status {status: ACTIVE} + JWT
+    EC->>EC: @PreAuthorize validate JWT & role
+    EC->>ES: updateStatus(reportId, newStatus, userId)
+    ES->>ER: findById(reportId)
+    ER->>DB: SELECT FROM EmergencyReports WHERE report_id = ?
+    DB-->>ER: Report record
+    ER-->>ES: Report object
+    ES->>ES: validateTransition(oldStatus, newStatus)
+    ES->>ER: updateStatus(reportId, ACTIVE)
+    ER->>DB: UPDATE EmergencyReports SET status = ACTIVE
+    DB-->>ER: Rows updated
+    ER-->>ES: OK
+    ES->>AL: log(userId, "UPDATE_STATUS", "EmergencyReports", reportId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    ES-->>EC: Updated report
+    EC-->>UI: 200 OK {reportId, status: ACTIVE}
+    UI-->>Operator: Status updated to ACTIVE
+
+
+────────────────────────────────────────────────────────────────
+UC-07: View Rescue Teams
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant TC as TeamController
+    participant TS as TeamService
+    participant TR as TeamRepository
+    participant DB as SQL Server
+
+    Operator->>UI: Navigate to Rescue Teams panel
+    UI->>TC: GET /api/teams?type=MEDICAL&status=AVAILABLE + JWT
+    TC->>TC: @PreAuthorize validate JWT & role
+    TC->>TS: getTeams(filterParams)
+    TS->>TR: findByTypeAndStatus(type, status)
+    TR->>DB: SELECT FROM RescueTeams WHERE ...\n(uses idx_team_status_type index)
+    DB-->>TR: Team records
+    TR-->>TS: List of Team objects
+    TS-->>TC: Team list
+    TC-->>UI: 200 OK [teamList]
+    UI->>UI: Render teams table
+    UI-->>Operator: Display teams with availability
+
+
+────────────────────────────────────────────────────────────────
+UC-08: Assign Rescue Team to Emergency
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant TC as TeamController
+    participant TS as TeamService
+    participant AR as ApprovalRepository
+    participant DB as SQL Server
+    participant TRG as DB Trigger
+    participant AL as AuditLog
+
+    Operator->>UI: Select active report, choose team, click Assign
+    UI->>TC: POST /api/teams/assign {teamId, reportId} + JWT
+    TC->>TC: @PreAuthorize("OPERATOR") validate JWT
+    TC->>TS: requestTeamAssignment(teamId, reportId, operatorId)
+    TS->>DB: SELECT status FROM RescueTeams WHERE team_id = ?
+    DB-->>TS: status = AVAILABLE
+    TS->>AR: createApprovalRequest(TEAM_DEPLOYMENT, teamId, operatorId)
+    AR->>DB: INSERT INTO ApprovalRequests (status=PENDING)
+    DB-->>AR: request_id
+    AR-->>TS: ApprovalRequest created
+    Note over TS,DB: Approval reviewed separately (UC-23)
+    TS->>DB: INSERT INTO TeamAssignments (teamId, reportId, status=ASSIGNED)
+    DB->>TRG: trg_UpdateTeamStatus fires
+    TRG->>DB: UPDATE RescueTeams SET status=ASSIGNED WHERE team_id=?
+    DB-->>TRG: OK
+    TS->>AL: log(operatorId, "ASSIGN_TEAM", "TeamAssignments", assignId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    TS-->>TC: Assignment confirmed
+    TC-->>UI: 201 Created {assignmentId}
+    UI-->>Operator: Team assigned successfully
+
+
+────────────────────────────────────────────────────────────────
+UC-09: Update Rescue Team Status
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor FieldOfficer
+    participant UI as React Frontend
+    participant TC as TeamController
+    participant TS as TeamService
+    participant TR as TeamRepository
+    participant DB as SQL Server
+    participant TRG as DB Trigger
+    participant AL as AuditLog
+
+    FieldOfficer->>UI: Select team, set status to COMPLETED
+    UI->>TC: PATCH /api/teams/{id}/status {status: COMPLETED} + JWT
+    TC->>TC: @PreAuthorize validate JWT & role
+    TC->>TS: updateTeamStatus(teamId, COMPLETED, userId)
+    TS->>TR: findById(teamId)
+    TR->>DB: SELECT FROM RescueTeams WHERE team_id = ?
+    DB-->>TR: Team record (status=BUSY)
+    TR-->>TS: Team object
+    TS->>TS: validateTransition(BUSY → COMPLETED)
+    TS->>DB: UPDATE TeamAssignments SET status=COMPLETED, completedAt=NOW()
+    TS->>DB: UPDATE RescueTeams SET status=COMPLETED
+    DB->>TRG: trg_ResetTeamOnComplete fires
+    TRG->>DB: UPDATE RescueTeams SET status=AVAILABLE
+    DB-->>TRG: OK
+    TS->>AL: log(userId, "TEAM_COMPLETED", "RescueTeams", teamId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    TS-->>TC: Status updated
+    TC-->>UI: 200 OK {teamId, status: AVAILABLE}
+    UI-->>FieldOfficer: Team marked as Completed & now Available
+
+
+────────────────────────────────────────────────────────────────
+UC-10: View Warehouse Inventory
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Manager as Warehouse Manager
+    participant UI as React Frontend
+    participant RC as ResourceController
+    participant RS as ResourceService
+    participant RR as ResourceRepository
+    participant DB as SQL Server
+
+    Manager->>UI: Navigate to Inventory Dashboard
+    UI->>RC: GET /api/resources?warehouse=1 + JWT
+    RC->>RC: @PreAuthorize("WAREHOUSE_MANAGER") validate
+    RC->>RS: getInventory(warehouseId)
+    RS->>RR: findByWarehouse(warehouseId)
+    RR->>DB: SELECT FROM Resources JOIN Warehouses\n(uses idx_resource_type index)
+    DB-->>RR: Resource rows
+    RR-->>RS: List of Resource objects
+    RS->>DB: SELECT FROM vw_LowStockResources WHERE warehouse=?
+    DB-->>RS: Low stock items
+    RS->>RS: mergeLowStockAlerts(resources, lowStockItems)
+    RS-->>RC: Inventory with alert flags
+    RC-->>UI: 200 OK [inventoryList]
+    UI->>UI: Render table; highlight low stock in red
+    UI-->>Manager: Display inventory with alerts
+
+
+────────────────────────────────────────────────────────────────
+UC-11: Request Resource Allocation
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant RC as ResourceController
+    participant RS as ResourceService
+    participant RR as ResourceRepository
+    participant AR as ApprovalRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Operator->>UI: Select report, choose resource type & quantity
+    UI->>RC: POST /api/resources/allocate {resourceId, reportId, qty} + JWT
+    RC->>RC: @PreAuthorize validate JWT & role
+    RC->>RS: requestAllocation(resourceId, reportId, qty, userId)
+    RS->>RR: findById(resourceId)
+    RR->>DB: SELECT quantity FROM Resources WHERE resource_id=?
+    DB-->>RR: Current quantity
+    RR-->>RS: Resource object
+    RS->>RS: validate(requestedQty <= availableQty)
+    RS->>DB: INSERT INTO ResourceAllocations\n(status=PENDING, requestedBy=userId)
+    DB-->>RS: allocation_id
+    RS->>AR: createApprovalRequest(RESOURCE_DISPATCH, allocationId, userId)
+    AR->>DB: INSERT INTO ApprovalRequests (status=PENDING)
+    DB-->>AR: request_id
+    RS->>AL: log(userId, "REQUEST_ALLOCATION", "ResourceAllocations", allocId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    RS-->>RC: Allocation request created
+    RC-->>UI: 201 Created {allocationId, status: PENDING}
+    UI-->>Operator: Resource request submitted, pending approval
+
+
+────────────────────────────────────────────────────────────────
+UC-12: Approve or Reject Resource Allocation
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Manager as Warehouse Manager
+    participant UI as React Frontend
+    participant RC as ResourceController
+    participant RS as ResourceService
+    participant AR as ApprovalRepository
+    participant RR as ResourceRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Manager->>UI: Open Approvals panel, click Approve on request
+    UI->>RC: PUT /api/approvals/{id}/approve {remarks} + JWT
+    RC->>RC: @PreAuthorize("WAREHOUSE_MANAGER") validate
+    RC->>RS: approveAllocation(approvalId, managerId, remarks)
+    RS->>AR: findById(approvalId)
+    AR->>DB: SELECT FROM ApprovalRequests WHERE request_id=?
+    DB-->>AR: Approval request record
+    AR-->>RS: ApprovalRequest object
+    RS->>RR: checkCurrentStock(resourceId)
+    RR->>DB: SELECT quantity FROM Resources WHERE resource_id=?
+    DB-->>RR: Current stock
+    RR-->>RS: Quantity
+    RS->>RS: validate(requestedQty <= currentStock)
+    RS->>DB: UPDATE ApprovalRequests SET status=APPROVED, reviewedBy=?, reviewedAt=NOW()
+    RS->>DB: UPDATE ResourceAllocations SET status=APPROVED, approvedBy=?
+    DB-->>RS: OK
+    RS->>AL: log(managerId, "APPROVE_ALLOCATION", "ApprovalRequests", approvalId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    RS-->>RC: Approval confirmed
+    RC-->>UI: 200 OK {status: APPROVED}
+    UI-->>Manager: Allocation approved
+
+
+────────────────────────────────────────────────────────────────
+UC-13: Dispatch Resources
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Manager as Warehouse Manager
+    participant UI as React Frontend
+    participant RC as ResourceController
+    participant RS as ResourceService
+    participant DB as SQL Server
+    participant TRG as DB Trigger
+    participant AL as AuditLog
+
+    Manager->>UI: Click Dispatch on approved allocation
+    UI->>RC: PUT /api/resources/dispatch/{allocationId} + JWT
+    RC->>RC: @PreAuthorize("WAREHOUSE_MANAGER") validate
+    RC->>RS: dispatchResources(allocationId, managerId)
+    RS->>DB: BEGIN TRANSACTION
+    RS->>DB: SELECT status FROM ResourceAllocations WHERE id=? (lock row)
+    DB-->>RS: status = APPROVED
+    RS->>DB: UPDATE ResourceAllocations SET status=DISPATCHED
+    DB->>TRG: trg_UpdateResourceAfterAllocation fires
+    TRG->>DB: UPDATE Resources SET quantity = quantity - dispatched_qty
+    TRG->>DB: CHECK: IF quantity < 0 → ROLLBACK
+    DB-->>TRG: quantity valid, OK
+    TRG->>DB: CHECK: IF quantity <= threshold → fire low stock alert
+    DB-->>TRG: OK
+    DB-->>RS: Trigger completed
+    RS->>AL: log(managerId, "DISPATCH_RESOURCE", "ResourceAllocations", allocId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    RS->>DB: COMMIT TRANSACTION
+    DB-->>RS: Transaction committed
+    RS-->>RC: Dispatch successful
+    RC-->>UI: 200 OK {status: DISPATCHED, newQty}
+    UI-->>Manager: Resources dispatched, inventory updated
+
+
+────────────────────────────────────────────────────────────────
+UC-14: Restock Resources
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Manager as Warehouse Manager
+    participant UI as React Frontend
+    participant RC as ResourceController
+    participant RS as ResourceService
+    participant RR as ResourceRepository
+    participant TR as TransactionRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Manager->>UI: Select resource, enter restock quantity, click Restock
+    UI->>RC: POST /api/resources/{id}/restock {quantity} + JWT
+    RC->>RC: @PreAuthorize("WAREHOUSE_MANAGER") validate
+    RC->>RS: restockResource(resourceId, qty, managerId)
+    RS->>RS: validate(qty > 0)
+    RS->>DB: BEGIN TRANSACTION
+    RS->>RR: incrementQuantity(resourceId, qty)
+    RR->>DB: UPDATE Resources SET quantity = quantity + ? WHERE resource_id=?
+    DB-->>RR: Rows updated
+    RS->>TR: recordProcurement(resourceId, qty, managerId)
+    TR->>DB: INSERT INTO Transactions (type=PROCUREMENT, amount=?)
+    DB-->>TR: transaction_id
+    RS->>AL: log(managerId, "RESTOCK", "Resources", resourceId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    RS->>DB: COMMIT TRANSACTION
+    DB-->>RS: Committed
+    RS-->>RC: Restock complete
+    RC-->>UI: 200 OK {resourceId, newQty}
+    UI-->>Manager: Inventory restocked successfully
+
+
+────────────────────────────────────────────────────────────────
+UC-15: View Hospital Capacity
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant HC as HospitalController
+    participant HS as HospitalService
+    participant HR as HospitalRepository
+    participant DB as SQL Server
+
+    Operator->>UI: Navigate to Hospital Coordination panel
+    UI->>HC: GET /api/hospitals + JWT
+    HC->>HC: @PreAuthorize validate JWT & role
+    HC->>HS: getAllHospitals()
+    HS->>HR: findAll()
+    HR->>DB: SELECT hospital_id, name, location, total_beds, available_beds FROM Hospitals
+    DB-->>HR: Hospital rows
+    HR-->>HS: List of Hospital objects
+    HS->>HS: computeOccupancyRate(totalBeds, availableBeds)
+    HS->>HS: flagFullCapacity(hospitals)
+    HS-->>HC: Enriched hospital list
+    HC-->>UI: 200 OK [hospitalList]
+    UI->>UI: Render table; highlight full-capacity hospitals in red
+    UI-->>Operator: Display hospital capacity overview
+
+
+────────────────────────────────────────────────────────────────
+UC-16: Admit Patient to Hospital
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant HC as HospitalController
+    participant HS as HospitalService
+    participant HR as HospitalRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Operator->>UI: Select report, choose hospital, click Admit Patient
+    UI->>HC: POST /api/hospitals/admit {hospitalId, reportId, isCritical} + JWT
+    HC->>HC: @PreAuthorize("OPERATOR") validate
+    HC->>HS: admitPatient(hospitalId, reportId, isCritical, userId)
+    HS->>HR: findById(hospitalId)
+    HR->>DB: SELECT available_beds FROM Hospitals WHERE hospital_id=? FOR UPDATE
+    DB-->>HR: available_beds = 5
+    HR-->>HS: Hospital object
+    HS->>HS: validate(availableBeds > 0)
+    HS->>DB: BEGIN TRANSACTION
+    HS->>DB: INSERT INTO PatientAdmissions (hospitalId, reportId, isCritical, status=ADMITTED)
+    DB-->>HS: admission_id
+    HS->>DB: UPDATE Hospitals SET available_beds = available_beds - 1 WHERE hospital_id=?
+    DB-->>HS: OK
+    HS->>DB: COMMIT TRANSACTION
+    DB-->>HS: Committed
+    HS->>AL: log(userId, "ADMIT_PATIENT", "PatientAdmissions", admissionId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    HS-->>HC: Admission confirmed
+    HC-->>UI: 201 Created {admissionId}
+    UI-->>Operator: Patient admitted, bed count updated
+
+
+────────────────────────────────────────────────────────────────
+UC-17: Discharge Patient
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant HC as HospitalController
+    participant HS as HospitalService
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Operator->>UI: Open patient record, click Discharge
+    UI->>HC: PUT /api/hospitals/discharge/{admissionId} + JWT
+    HC->>HC: @PreAuthorize validate JWT & role
+    HC->>HS: dischargePatient(admissionId, userId)
+    HS->>DB: SELECT status, hospitalId FROM PatientAdmissions WHERE id=?
+    DB-->>HS: status=ADMITTED, hospitalId=2
+    HS->>HS: validate(status != DISCHARGED)
+    HS->>DB: BEGIN TRANSACTION
+    HS->>DB: UPDATE PatientAdmissions SET status=DISCHARGED WHERE admission_id=?
+    DB-->>HS: OK
+    HS->>DB: UPDATE Hospitals SET available_beds = available_beds + 1 WHERE hospital_id=?
+    DB-->>HS: OK
+    HS->>DB: COMMIT TRANSACTION
+    DB-->>HS: Committed
+    HS->>AL: log(userId, "DISCHARGE_PATIENT", "PatientAdmissions", admissionId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    HS-->>HC: Discharge confirmed
+    HC-->>UI: 200 OK {admissionId, status: DISCHARGED}
+    UI-->>Operator: Patient discharged, bed freed
+
+
+────────────────────────────────────────────────────────────────
+UC-18: Record Donation
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor FinOfficer as Finance Officer
+    participant UI as React Frontend
+    participant FC as FinanceController
+    participant FS as FinanceService
+    participant TR as TransactionRepository
+    participant AR as ApprovalRepository
+    participant DB as SQL Server
+    participant TRG as DB Trigger
+    participant AL as AuditLog
+
+    FinOfficer->>UI: Fill donation form (donor, amount, event)
+    UI->>FC: POST /api/finance/donations {donationData} + JWT
+    FC->>FC: @PreAuthorize("FINANCE_OFFICER") validate
+    FC->>FS: recordDonation(donationData, officerId)
+    FS->>FS: validate(amount > 0)
+    FS->>TR: save(Transaction{type=DONATION, isApproved=false})
+    TR->>DB: INSERT INTO Transactions
+    DB->>TRG: trg_AuditFinancialTransaction fires
+    TRG->>DB: INSERT INTO AuditLog (action=TRANSACTION_RECORDED)
+    DB-->>TRG: OK
+    DB-->>TR: transaction_id
+    FS->>AR: createApprovalRequest(FINANCIAL, transactionId, officerId)
+    AR->>DB: INSERT INTO ApprovalRequests (status=PENDING)
+    DB-->>AR: request_id
+    AR-->>FS: Approval request created
+    FS-->>FC: Donation recorded
+    FC-->>UI: 201 Created {transactionId, status: PENDING_APPROVAL}
+    UI-->>FinOfficer: Donation recorded, pending approval
+
+
+────────────────────────────────────────────────────────────────
+UC-19: Record Expense
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor FinOfficer as Finance Officer
+    participant UI as React Frontend
+    participant FC as FinanceController
+    participant FS as FinanceService
+    participant TR as TransactionRepository
+    participant AR as ApprovalRepository
+    participant DB as SQL Server
+    participant TRG as DB Trigger
+
+    FinOfficer->>UI: Fill expense form (category, amount, vendor, event)
+    UI->>FC: POST /api/finance/expenses {expenseData} + JWT
+    FC->>FC: @PreAuthorize("FINANCE_OFFICER") validate
+    FC->>FS: recordExpense(expenseData, officerId)
+    FS->>FS: validate(amount > 0)
+    FS->>FS: checkBudget(reportId, amount)
+    FS->>TR: save(Transaction{type=EXPENSE, isApproved=false})
+    TR->>DB: INSERT INTO Transactions
+    DB->>TRG: trg_AuditFinancialTransaction fires
+    TRG->>DB: INSERT INTO AuditLog (action=TRANSACTION_RECORDED)
+    DB-->>TRG: OK
+    DB-->>TR: transaction_id
+    FS->>AR: createApprovalRequest(FINANCIAL, transactionId, officerId)
+    AR->>DB: INSERT INTO ApprovalRequests (status=PENDING)
+    DB-->>AR: request_id
+    AR-->>FS: Approval request created
+    FS-->>FC: Expense recorded
+    FC-->>UI: 201 Created {transactionId, status: PENDING_APPROVAL}
+    UI-->>FinOfficer: Expense recorded, pending approval
+
+
+────────────────────────────────────────────────────────────────
+UC-20: Approve Financial Transaction
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant FC as FinanceController
+    participant FS as FinanceService
+    participant AR as ApprovalRepository
+    participant TR as TransactionRepository
+    participant DB as SQL Server
+    participant TRG as DB Trigger
+    participant AL as AuditLog
+
+    Admin->>UI: Open Financial Approvals, click Approve
+    UI->>FC: PUT /api/finance/approvals/{id}/approve {remarks} + JWT
+    FC->>FC: @PreAuthorize("ADMIN") validate
+    FC->>FS: approveTransaction(approvalId, adminId, remarks)
+    FS->>AR: findById(approvalId)
+    AR->>DB: SELECT FROM ApprovalRequests WHERE request_id=?
+    DB-->>AR: Approval record
+    AR-->>FS: ApprovalRequest object
+    FS->>DB: UPDATE ApprovalRequests SET status=APPROVED, reviewedBy=?, reviewedAt=NOW()
+    DB-->>FS: OK
+    FS->>TR: approve(transactionId)
+    TR->>DB: UPDATE Transactions SET is_approved=1 WHERE transaction_id=?
+    DB->>TRG: trg_AuditFinancialTransaction fires (UPDATE event)
+    TRG->>DB: INSERT INTO AuditLog (action=TRANSACTION_APPROVED)
+    DB-->>TRG: OK
+    DB-->>TR: OK
+    FS-->>FC: Approval confirmed
+    FC-->>UI: 200 OK {transactionId, isApproved: true}
+    UI-->>Admin: Transaction approved
+
+
+────────────────────────────────────────────────────────────────
+UC-21: View Financial Summary Report
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor FinOfficer as Finance Officer
+    participant UI as React Frontend
+    participant FC as FinanceController
+    participant FS as FinanceService
+    participant DB as SQL Server
+
+    FinOfficer->>UI: Navigate to Financial Reports
+    UI->>FC: GET /api/finance/summary?from=2025-01-01&to=2025-12-31 + JWT
+    FC->>FC: @PreAuthorize("FINANCE_OFFICER","ADMIN") validate
+    FC->>FS: getFinancialSummary(dateRange)
+    FS->>DB: SELECT * FROM vw_FinanceSummary\nWHERE transaction_date BETWEEN ? AND ?
+    DB-->>FS: Aggregated summary rows
+    FS->>FS: groupByType(donations, expenses, procurement)
+    FS->>FS: computeNetBalance(totalDonations - totalExpenses)
+    FS-->>FC: Summary object {donations, expenses, netBalance}
+    FC-->>UI: 200 OK {financialSummary}
+    UI->>UI: Render bar charts and totals table
+    UI-->>FinOfficer: Display financial summary dashboard
+
+
+────────────────────────────────────────────────────────────────
+UC-22: Submit Approval Request
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant AC as ApprovalController
+    participant AS as ApprovalService
+    participant AR as ApprovalRepository
+    participant NS as NotificationService
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Note over Operator,UI: Triggered automatically by resource/team/financial action
+    Operator->>UI: Initiates critical action (e.g., resource dispatch)
+    UI->>AC: POST /api/approvals {requestType, referenceId} + JWT
+    AC->>AC: @PreAuthorize validate JWT & role
+    AC->>AS: createApprovalRequest(requestType, referenceId, requesterId)
+    AS->>AS: determineApproverRole(requestType)
+    AS->>AR: save(ApprovalRequest{status=PENDING, requestedAt=NOW()})
+    AR->>DB: INSERT INTO ApprovalRequests
+    DB-->>AR: request_id
+    AR-->>AS: Saved ApprovalRequest
+    AS->>AL: log(requesterId, "SUBMIT_APPROVAL_REQUEST", "ApprovalRequests", requestId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    AS->>NS: notifyApprover(approverRole, requestId)
+    NS-->>AS: Notification sent
+    AS-->>AC: ApprovalRequest created
+    AC-->>UI: 201 Created {requestId, status: PENDING}
+    UI-->>Operator: Action pending — awaiting approval
+
+
+────────────────────────────────────────────────────────────────
+UC-23: Review Approval Request
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Approver
+    participant UI as React Frontend
+    participant AC as ApprovalController
+    participant AS as ApprovalService
+    participant AR as ApprovalRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+    participant NS as NotificationService
+
+    Approver->>UI: Open Approvals panel, select request, click Approve
+    UI->>AC: PUT /api/approvals/{id}/review {decision:APPROVED, remarks} + JWT
+    AC->>AC: @PreAuthorize validate approver role
+    AC->>AS: reviewRequest(approvalId, approverId, APPROVED, remarks)
+    AS->>AR: findById(approvalId)
+    AR->>DB: SELECT FROM ApprovalRequests WHERE request_id=?
+    DB-->>AR: ApprovalRequest (status=PENDING)
+    AR-->>AS: ApprovalRequest object
+    AS->>AS: validate(approverId != requestedBy)
+    AS->>DB: UPDATE ApprovalRequests\nSET status=APPROVED, reviewedBy=?, reviewedAt=NOW(), remarks=?
+    DB-->>AS: OK
+    AS->>AS: executeApprovedAction(requestType, referenceId)
+    Note over AS,DB: Triggers actual dispatch/assignment/transaction
+    AS->>AL: log(approverId, "APPROVE_REQUEST", "ApprovalRequests", approvalId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    AS->>NS: notifyRequester(requestedBy, APPROVED)
+    NS-->>AS: Notification sent
+    AS-->>AC: Review complete
+    AC-->>UI: 200 OK {approvalId, status: APPROVED}
+    UI-->>Approver: Request approved, action executed
+
+
+────────────────────────────────────────────────────────────────
+UC-24: View Approval History
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant AC as ApprovalController
+    participant AS as ApprovalService
+    participant AR as ApprovalRepository
+    participant DB as SQL Server
+
+    Admin->>UI: Navigate to Approval History
+    UI->>AC: GET /api/approvals/history?status=ALL&type=ALL + JWT
+    AC->>AC: @PreAuthorize validate JWT & role
+    AC->>AS: getApprovalHistory(filterParams, userRole)
+    AS->>AS: buildRoleBasedFilter(userRole)
+    AS->>AR: findByFilters(status, requestType, dateRange)
+    AR->>DB: SELECT FROM ApprovalRequests\nWHERE ... ORDER BY requested_at DESC
+    DB-->>AR: Approval records
+    AR-->>AS: List of ApprovalRequest objects
+    AS-->>AC: Filtered approval history
+    AC-->>UI: 200 OK [approvalList]
+    UI->>UI: Render history table (ID, type, requester, decision, date)
+    UI-->>Admin: Display complete approval history
+
+
+────────────────────────────────────────────────────────────────
+UC-25: View Incident Statistics Dashboard
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant RC as ReportingController
+    participant RS as ReportingService
+    participant DB as SQL Server
+
+    Admin->>UI: Navigate to MIS Dashboard
+    UI->>RC: GET /api/reports/statistics?period=MONTH + JWT
+    RC->>RC: @PreAuthorize("ADMIN","OPERATOR") validate
+    RC->>RS: getIncidentStatistics(period)
+    RS->>DB: SELECT disaster_type, COUNT(*) FROM vw_ActiveEmergencies\nGROUP BY disaster_type
+    DB-->>RS: Type distribution data
+    RS->>DB: SELECT severity_level, COUNT(*) FROM EmergencyReports\nWHERE reported_at >= ? GROUP BY severity_level
+    DB-->>RS: Severity distribution data
+    RS->>DB: SELECT location, COUNT(*) FROM EmergencyReports\nGROUP BY location ORDER BY COUNT(*) DESC
+    DB-->>RS: Location heatmap data
+    RS->>RS: assembleStatistics(typeData, severityData, locationData)
+    RS-->>RC: Statistics object
+    RC-->>UI: 200 OK {statistics}
+    UI->>UI: Render bar chart, pie chart, heatmap
+    UI-->>Admin: Display incident statistics dashboard
+
+
+────────────────────────────────────────────────────────────────
+UC-26: View Resource Utilization Report
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Manager as Warehouse Manager
+    participant UI as React Frontend
+    participant RC as ReportingController
+    participant RS as ReportingService
+    participant DB as SQL Server
+
+    Manager->>UI: Navigate to Resource Reports
+    UI->>RC: GET /api/resources/report?warehouse=ALL + JWT
+    RC->>RC: @PreAuthorize("WAREHOUSE_MANAGER","ADMIN") validate
+    RC->>RS: getResourceUtilizationReport(warehouseId)
+    RS->>DB: SELECT resource_type,\nSUM(quantity_dispatched) AS dispatched,\nSUM(quantity_consumed) AS consumed\nFROM ResourceAllocations WHERE status=DISPATCHED\nGROUP BY resource_type
+    DB-->>RS: Dispatch/consumption rows
+    RS->>DB: SELECT * FROM vw_LowStockResources
+    DB-->>RS: Low stock items
+    RS->>RS: computeSurplusWaste(dispatched, consumed)
+    RS->>RS: mergeWithLowStockAlerts(utilizationData, lowStock)
+    RS-->>RC: Utilization report
+    RC-->>UI: 200 OK {utilizationReport}
+    UI->>UI: Render utilization charts and low stock table
+    UI-->>Manager: Display resource utilization dashboard
+
+
+────────────────────────────────────────────────────────────────
+UC-27: View Response Time Analytics
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant RC as ReportingController
+    participant RS as ReportingService
+    participant DB as SQL Server
+
+    Admin->>UI: Navigate to Response Time Analytics
+    UI->>RC: GET /api/analytics/response-time?type=ALL + JWT
+    RC->>RC: @PreAuthorize("ADMIN") validate
+    RC->>RS: getResponseTimeAnalytics(filterParams)
+    RS->>DB: SELECT er.report_id,\nDATEDIFF(minute, er.reported_at, ta.assigned_at) AS timeToAssign,\nDATEDIFF(minute, er.reported_at, ta.completed_at) AS totalResponseTime\nFROM EmergencyReports er\nJOIN TeamAssignments ta ON er.report_id = ta.report_id\nWHERE ta.completed_at IS NOT NULL
+    DB-->>RS: Response time rows
+    RS->>RS: computeAverages(responseTimeData)
+    RS->>RS: identifyBottlenecks(responseTimeData)
+    RS-->>RC: Analytics object {avgAssignTime, avgResolveTime, bottlenecks}
+    RC-->>UI: 200 OK {analytics}
+    UI->>UI: Render line chart and summary stats table
+    UI-->>Admin: Display response time analytics
+
+
+────────────────────────────────────────────────────────────────
+UC-28: View Audit Logs
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant ALC as AuditController
+    participant ALS as AuditService
+    participant ALR as AuditRepository
+    participant DB as SQL Server
+
+    Admin->>UI: Navigate to Audit & Monitoring
+    UI->>ALC: GET /api/audit?userId=ALL&from=2025-01-01 + JWT
+    ALC->>ALC: @PreAuthorize("ADMIN") validate
+    ALC->>ALS: getAuditLogs(filterParams)
+    ALS->>ALR: findByFilters(userId, action, table, dateRange)
+    ALR->>DB: SELECT * FROM AuditLog\nWHERE timestamp BETWEEN ? AND ?\n(uses idx on AuditLog.timestamp)\nORDER BY timestamp DESC
+    DB-->>ALR: Audit log rows (paginated)
+    ALR-->>ALS: List of AuditLog objects
+    ALS-->>ALC: Filtered audit log list
+    ALC-->>UI: 200 OK {auditLogs, totalCount, page}
+    UI->>UI: Render paginated, sortable log table
+    UI-->>Admin: Display timestamped audit trail
+
+
+────────────────────────────────────────────────────────────────
+UC-29: Monitor System Performance
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant PC as PerformanceController
+    participant PS as PerformanceService
+    participant DB as SQL Server
+
+    Admin->>UI: Navigate to System Performance panel
+    UI->>PC: GET /api/performance/benchmark + JWT
+    PC->>PC: @PreAuthorize("ADMIN") validate
+    PC->>PS: runPerformanceBenchmarks()
+    PS->>DB: SET STATISTICS TIME ON
+    PS->>DB: Run test query WITHOUT index\n(SELECT FROM EmergencyReports WHERE disaster_type=?)
+    DB-->>PS: Result + elapsed time (no index)
+    PS->>DB: Run same query WITH index\n(idx_report_type_severity active)
+    DB-->>PS: Result + elapsed time (with index)
+    PS->>DB: Run query via VIEW (vw_ActiveEmergencies)
+    DB-->>PS: Result + view latency
+    PS->>DB: Run same query via BASE TABLE
+    DB-->>PS: Result + base table latency
+    PS->>DB: SET STATISTICS TIME OFF
+    PS->>PS: compileBenchmarkReport(indexedTime, nonIndexedTime, viewTime, tableTime)
+    PS-->>PC: Benchmark report
+    PC-->>UI: 200 OK {benchmarkResults}
+    UI->>UI: Render comparison table and improvement % bars
+    UI-->>Admin: Display performance metrics report
+
+
+────────────────────────────────────────────────────────────────
+UC-30: Enforce Role-Based Access Control
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor User
+    participant UI as React Frontend
+    participant Filter as JwtAuthFilter
+    participant SC as SecurityContext
+    participant Controller as Target Controller
+    participant Service as Business Service
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    User->>UI: Click action (e.g., approve allocation)
+    UI->>Filter: HTTP Request + Authorization: Bearer <JWT>
+    Filter->>Filter: extractToken(header)
+    Filter->>Filter: validateJWT(token): check signature & expiry
+    Filter->>Filter: extractClaims(token): userId, role
+    Filter->>SC: setAuthentication(userId, role, authorities)
+    SC-->>Filter: Authentication set
+    Filter->>Controller: Forward request to endpoint
+    Controller->>Controller: @PreAuthorize("hasRole('WAREHOUSE_MANAGER')")
+    Controller->>SC: checkAuthority(WAREHOUSE_MANAGER)
+    SC-->>Controller: GRANTED
+    Controller->>Service: execute business logic
+    Service->>DB: Perform authorized DB operation
+    DB-->>Service: Result
+    Service-->>Controller: Result
+    Controller-->>UI: 200 OK with data
+    UI-->>User: Action completed successfully
+    Note over Filter,AL: If role check FAILS → 403 logged to AuditLog
+
+
+────────────────────────────────────────────────────────────────
+UC-31: Encrypt and Protect Sensitive Data
+────────────────────────────────────────────────────────────────
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant UC as UserController
+    participant US as UserService
+    participant BCE as BCryptEncoder
+    participant UR as UserRepository
+    participant DB as SQL Server
+
+    Admin->>UI: Create new user with password
+    UI->>UC: POST /api/admin/users {username, plainPassword, role} + JWT
+    UC->>UC: @PreAuthorize("ADMIN") validate
+    UC->>US: createUser(userData)
+    US->>US: validatePasswordStrength(plainPassword)
+    Note over US: min 8 chars, must include number
+    US->>BCE: encode(plainPassword, costFactor=12)
+    BCE->>BCE: BCrypt hash computation (cost=12)
+    BCE-->>US: passwordHash (60-char bcrypt string)
+    US->>US: clearPlainPassword from memory
+    US->>UR: save(User{passwordHash, role, ...})
+    UR->>DB: INSERT INTO Users (password_hash, NOT plaintext)
+    DB-->>UR: user_id
+    UR-->>US: Saved User
+    US-->>UC: User created (no password in response)
+    UC-->>UI: 201 Created {userId, username, role}
+    Note over UC,UI: password_hash NEVER returned in API response
+    UI-->>Admin: User created securely
+
+
+================================================================
+END OF SEQUENCE DIAGRAMS — 31 TOTAL
+================================================================

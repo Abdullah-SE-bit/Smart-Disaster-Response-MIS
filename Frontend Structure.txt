@@ -1,0 +1,76 @@
+src/
+├── index.js
+├── App.js                                  // Router setup, AuthProvider wrapper
+│
+├── context/
+│   └── AuthContext.js                      // JWT storage, login/logout functions, role info
+│
+├── services/
+│   ├── api.js                              // Axios instance with interceptor for JWT
+│   ├── authService.js                      // login(), logout()
+│   ├── userService.js                      // createUser(), getUsers()
+│   ├── emergencyService.js                 // submitReport(), getReports(), updateStatus()
+│   ├── teamService.js                      // getTeams(), assignTeam(), updateTeamStatus()
+│   ├── resourceService.js                  // getInventory(), requestAllocation(), approveAllocation(), dispatch(), restock()
+│   ├── hospitalService.js                  // getHospitals(), admitPatient(), dischargePatient()
+│   ├── financeService.js                   // recordDonation(), recordExpense(), approveTransaction(), getSummary()
+│   ├── approvalService.js                  // getPendingApprovals(), reviewApproval(), getHistory()
+│   ├── reportingService.js                 // getStatistics(), getResourceReport(), getResponseAnalytics()
+│   ├── auditService.js                     // getAuditLogs()
+│   └── performanceService.js               // getBenchmark()
+│
+├── components/
+│   ├── common/
+│   │   ├── Navbar.js
+│   │   ├── PrivateRoute.js                 // Role-based route guard
+│   │   ├── LoadingSpinner.js
+│   │   └── AlertBanner.js
+│   ├── auth/
+│   │   ├── LoginPage.js
+│   │   └── LogoutButton.js
+│   ├── admin/
+│   │   ├── UserManagement.js               // UC-03
+│   │   ├── AuditLogViewer.js               // UC-28
+│   │   └── PerformanceMonitor.js           // UC-29
+│   ├── emergency/
+│   │   ├── ReportForm.js                   // UC-04
+│   │   ├── IncidentsDashboard.js           // UC-05 (filterable table)
+│   │   └── ReportDetail.js                 // UC-06 status update
+│   ├── teams/
+│   │   ├── TeamList.js                     // UC-07
+│   │   ├── AssignTeamModal.js              // UC-08
+│   │   └── TeamStatusUpdate.js             // UC-09
+│   ├── resources/
+│   │   ├── InventoryDashboard.js           // UC-10
+│   │   ├── RequestAllocationForm.js        // UC-11
+│   │   ├── ApprovalPanel.js                // UC-12 (for manager)
+│   │   ├── DispatchButton.js               // UC-13
+│   │   └── RestockForm.js                  // UC-14
+│   ├── hospitals/
+│   │   ├── HospitalCapacityView.js         // UC-15
+│   │   ├── AdmitPatientModal.js            // UC-16
+│   │   └── DischargeButton.js              // UC-17
+│   ├── finance/
+│   │   ├── DonationForm.js                 // UC-18
+│   │   ├── ExpenseForm.js                  // UC-19
+│   │   ├── FinancialApprovals.js           // UC-20
+│   │   └── FinancialDashboard.js           // UC-21
+│   ├── approvals/
+│   │   ├── PendingRequestsTable.js         // UC-22 / UC-23
+│   │   ├── ApprovalReviewModal.js          // UC-23
+│   │   └── ApprovalHistory.js              // UC-24
+│   └── reports/
+│       ├── IncidentStatistics.js           // UC-25
+│       ├── ResourceUtilizationReport.js    // UC-26
+│       └── ResponseTimeAnalytics.js        // UC-27
+│
+├── pages/
+│   ├── OperatorDashboard.js                // Combines emergency, teams, resources, hospitals
+│   ├── FieldOfficerDashboard.js
+│   ├── WarehouseManagerDashboard.js
+│   ├── FinanceOfficerDashboard.js
+│   └── AdminDashboard.js                   // All UCs accessible
+│
+└── utils/
+    ├── roleHelpers.js                      // role-based UI element visibility
+    └── chartConfig.js                      // chart.js or recharts configs

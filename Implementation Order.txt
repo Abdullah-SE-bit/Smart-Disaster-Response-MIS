@@ -1,0 +1,108 @@
+===========================================================
+Order of Implementation — Phases
+===========================================================
+
+Phase 1: Foundation (Authentication & Security)
+    UC-30 ─ Enforce Role-Based Access Control
+             Implement Spring Security filter chain,
+             JwtAuthFilter, @PreAuthorize annotations.
+    UC-31 ─ Encrypt and Protect Sensitive Data
+             BCrypt encoder, password validation,
+             HTTPS enforcement.
+    UC-01 ─ User Login
+             AuthController, AuthService, JWT generation,
+             Login form.
+    UC-02 ─ User Logout
+             Token blacklisting, session cleanup.
+    UC-03 ─ Manage User Accounts
+             Admin user creation, role assignment,
+             temporary password email.
+
+Phase 2: Core Emergency Operations
+    UC-04 ─ Submit Emergency Report
+             EmergencyController, model, repository,
+             report form, high-frequency inserts.
+    UC-05 ─ View and Filter Emergency Reports
+             Filtering logic, composite indexes,
+             sortable dashboard.
+    UC-06 ─ Update Emergency Report Status
+             Status transition rules (PENDING → ACTIVE
+             → RESOLVED), concurrent edit conflict.
+
+Phase 3: Resource Management (Foundational)
+    UC-10 ─ View Warehouse Inventory
+             Resource repository, low-stock alerts,
+             vw_LowStockResources view.
+    UC-11 ─ Request Resource Allocation
+             Allocation request creation (PENDING),
+             stock validation.
+    UC-12 ─ Approve or Reject Resource Allocation
+             Warehouse manager approval, status
+             update, remarks mandatory on rejection.
+    UC-13 ─ Dispatch Resources
+             ACID transaction: allocation status +
+             inventory deduction via trigger,
+             negative stock rollback.
+    UC-14 ─ Restock Resources
+             Inventory increment, procurement
+             transaction record.
+
+Phase 4: Rescue Team & Hospital Coordination
+    UC-07 ─ View Rescue Teams
+             Team list with type/status filters.
+    UC-08 ─ Assign Rescue Team to Emergency
+             Approval-driven assignment, team status
+             trigger (AVAILABLE → ASSIGNED),
+             concurrency check.
+    UC-09 ─ Update Rescue Team Status
+             Status transitions: ASSIGNED → BUSY →
+             COMPLETED → AVAILABLE (trigger auto‑reset).
+    UC-15 ─ View Hospital Capacity
+             Occupancy rate, full-capacity red flag.
+    UC-16 ─ Admit Patient to Hospital
+             Bed decrement transaction (row locking),
+             validation available_beds > 0.
+    UC-17 ─ Discharge Patient
+             Bed increment, atomic status update,
+             prevent double-increment.
+
+Phase 5: Financial Management
+    UC-18 ─ Record Donation
+             Transaction (type=DONATION), approval
+             request, trigger‑based audit log.
+    UC-19 ─ Record Expense
+             Budget warning, transaction (type=EXPENSE),
+             approval request.
+    UC-20 ─ Approve Financial Transaction
+             Admin approval, trigger logs approval
+             event, immutable decision.
+    UC-21 ─ View Financial Summary Report
+             Uses vw_FinanceSummary view,
+             approved transactions only, charts.
+
+Phase 6: Approval Workflow Generalization & Analytics
+    UC-22 ─ Submit Approval Request
+             Generic service used by Resources,
+             Teams, Finance; auto‑escalation timeout.
+    UC-23 ─ Review Approval Request
+             Approve/reject, mandatory remarks
+             on rejection, execution of approved action.
+    UC-24 ─ View Approval History
+             Role‑filtered immutable history,
+             sortable table.
+    UC-25 ─ View Incident Statistics Dashboard
+             Views for type/severity/location,
+             drill‑down capability.
+    UC-26 ─ View Resource Utilization Report
+             Dispatched vs consumed, merge low‑stock
+             alerts.
+    UC-27 ─ View Response Time Analytics
+             Joins TeamAssignments + EmergencyReports,
+             computes avg times, identifies bottlenecks.
+    UC-28 ─ View Audit Logs
+             Full paginated audit trail, timestamp
+             index, read‑only export.
+    UC-29 ─ Monitor System Performance
+             Index vs non‑index query benchmark,
+             view vs base table latency comparison.
+===========================================================
