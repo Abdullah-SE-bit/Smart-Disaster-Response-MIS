@@ -1,0 +1,230 @@
+================================================================
+SMART DISASTER RESPONSE MIS
+Module: Approval Workflow
+Use Cases: UC-22, UC-23, UC-24
+================================================================
+Each use case contains:
+  PART A — Main Success Scenario (Actor Interaction | System Response)
+  PART B — Sequence Diagram (Mermaid — paste at https://mermaid.live)
+================================================================
+
+
+────────────────────────────────────────────────────────────────
+UC-22: Submit Approval Request
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | User (Operator, Field Officer, or Finance  | System intercepts the action and checks
+     | Officer) initiates a critical action —     | whether it requires approval based on the
+     | for example, requesting a resource         | action type and the user's role.
+     | dispatch.                                  |
+-----|--------------------------------------------|-------------------------------------------------
+  2  | —                                          | System determines the appropriate approver
+     |                                            | role for this type of request (e.g.,
+     |                                            | RESOURCE_DISPATCH → Warehouse Manager;
+     |                                            | FINANCIAL → Administrator).
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System inserts a new record into the
+     |                                            | ApprovalRequests table with: request_type,
+     |                                            | reference_id (the ID of the resource/team/
+     |                                            | transaction being actioned), requested_by =
+     |                                            | user's ID, status = PENDING,
+     |                                            | requested_at = NOW().
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System writes a SUBMIT_APPROVAL_REQUEST entry
+     |                                            | into the AuditLog.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System sends an in-system notification to all
+     |                                            | users with the designated approver role,
+     |                                            | alerting them of the pending request.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System blocks execution of the requested
+     |                                            | action until an approval decision is recorded.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System updates the requesting user's view to
+     |                                            | show the action's status as 'Pending
+     |                                            | Approval', including the request ID for
+     |                                            | reference.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant AC as ApprovalController
+    participant AS as ApprovalService
+    participant AR as ApprovalRepository
+    participant NS as NotificationService
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Note over Operator,UI: Triggered automatically by resource/team/financial action
+    Operator->>UI: Initiates critical action (e.g., resource dispatch)
+    UI->>AC: POST /api/approvals {requestType, referenceId} + JWT
+    AC->>AC: @PreAuthorize validate JWT & role
+    AC->>AS: createApprovalRequest(requestType, referenceId, requesterId)
+    AS->>AS: determineApproverRole(requestType)
+    AS->>AR: save(ApprovalRequest{status=PENDING, requestedAt=NOW()})
+    AR->>DB: INSERT INTO ApprovalRequests
+    DB-->>AR: request_id
+    AR-->>AS: Saved ApprovalRequest
+    AS->>AL: log(requesterId, "SUBMIT_APPROVAL_REQUEST", "ApprovalRequests", requestId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    AS->>NS: notifyApprover(approverRole, requestId)
+    NS-->>AS: Notification sent
+    AS-->>AC: ApprovalRequest created
+    AC-->>UI: 201 Created {requestId, status: PENDING}
+    UI-->>Operator: Action pending — awaiting approval
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-23: Review Approval Request
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Approver (Warehouse Manager or             | System displays all ApprovalRequests with
+     | Administrator) navigates to the Approvals  | status = PENDING that are assigned to the
+     | panel.                                     | approver's role.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Approver clicks on a request to view its   | System retrieves and displays the complete
+     | full details.                              | request: what is being requested, by whom,
+     |                                            | linked incident, and all relevant data.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | Approver reviews the request and clicks    | System validates that the approver's user ID
+     | 'Approve'.                                 | is not the same as the requester's user ID.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System updates the ApprovalRequests record:
+     |                                            | status = APPROVED, reviewed_by = approver's
+     |                                            | ID, reviewed_at = NOW().
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System now executes the previously blocked
+     |                                            | action (e.g., proceeds with the resource
+     |                                            | dispatch or team assignment).
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System writes an APPROVE_REQUEST entry into
+     |                                            | the AuditLog with the approver's ID, the
+     |                                            | request ID, and timestamp.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System sends a notification to the original
+     |                                            | requester informing them their request was
+     |                                            | approved and the action is being executed.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System removes the request from the approver's
+     |                                            | pending queue and moves it to the Approval
+     |                                            | History log.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Approver
+    participant UI as React Frontend
+    participant AC as ApprovalController
+    participant AS as ApprovalService
+    participant AR as ApprovalRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+    participant NS as NotificationService
+
+    Approver->>UI: Open Approvals panel, select request, click Approve
+    UI->>AC: PUT /api/approvals/{id}/review {decision:APPROVED, remarks} + JWT
+    AC->>AC: @PreAuthorize validate approver role
+    AC->>AS: reviewRequest(approvalId, approverId, APPROVED, remarks)
+    AS->>AR: findById(approvalId)
+    AR->>DB: SELECT FROM ApprovalRequests WHERE request_id=?
+    DB-->>AR: ApprovalRequest (status=PENDING)
+    AR-->>AS: ApprovalRequest object
+    AS->>AS: validate(approverId != requestedBy)
+    AS->>DB: UPDATE ApprovalRequests SET status=APPROVED, reviewedBy=?, reviewedAt=NOW(), remarks=?
+    DB-->>AS: OK
+    AS->>AS: executeApprovedAction(requestType, referenceId)
+    Note over AS,DB: Triggers actual dispatch/assignment/transaction
+    AS->>AL: log(approverId, "APPROVE_REQUEST", "ApprovalRequests", approvalId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    AS->>NS: notifyRequester(requestedBy, APPROVED)
+    NS-->>AS: Notification sent
+    AS-->>AC: Review complete
+    AC-->>UI: 200 OK {approvalId, status: APPROVED}
+    UI-->>Approver: Request approved, action executed
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-24: View Approval History
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Administrator navigates to the Approval    | System sends a GET /api/approvals/history
+     | History section.                           | request to the ApprovalController.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | —                                          | System applies role-based visibility: Admins
+     |                                            | see all approval records; Operators see only
+     |                                            | their own submitted requests.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System retrieves all ApprovalRequest records
+     |                                            | from the database, ordered by requested_at
+     |                                            | descending (most recent first).
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System renders the history in a table:
+     |                                            | showing Request ID, type, requester name,
+     |                                            | approver name, decision (APPROVED/REJECTED),
+     |                                            | remarks, and timestamps.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | Administrator selects 'REJECTED' from the  | System re-queries: WHERE status = 'REJECTED'
+     | status filter.                             | and refreshes the table to show only
+     |                                            | rejected requests.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | Administrator selects a date range to      | System re-queries with the date range and
+     | narrow down the history.                   | returns the filtered records.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System confirms the history is read-only —
+     |                                            | no editing, deletion, or modification of
+     |                                            | approval records is permitted.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant AC as ApprovalController
+    participant AS as ApprovalService
+    participant AR as ApprovalRepository
+    participant DB as SQL Server
+
+    Admin->>UI: Navigate to Approval History
+    UI->>AC: GET /api/approvals/history?status=ALL&type=ALL + JWT
+    AC->>AC: @PreAuthorize validate JWT & role
+    AC->>AS: getApprovalHistory(filterParams, userRole)
+    AS->>AS: buildRoleBasedFilter(userRole)
+    AS->>AR: findByFilters(status, requestType, dateRange)
+    AR->>DB: SELECT FROM ApprovalRequests WHERE ... ORDER BY requested_at DESC
+    DB-->>AR: Approval records
+    AR-->>AS: List of ApprovalRequest objects
+    AS-->>AC: Filtered approval history
+    AC-->>UI: 200 OK [approvalList]
+    UI->>UI: Render history table (ID, type, requester, decision, date)
+    UI-->>Admin: Display complete approval history
+
+----------------------------------------------------------------

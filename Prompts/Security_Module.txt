@@ -1,0 +1,165 @@
+================================================================
+SMART DISASTER RESPONSE MIS
+Module: Security & Access Control
+Use Cases: UC-30, UC-31
+================================================================
+Each use case contains:
+  PART A — Main Success Scenario (Actor Interaction | System Response)
+  PART B — Sequence Diagram (Mermaid — paste at https://mermaid.live)
+================================================================
+
+
+────────────────────────────────────────────────────────────────
+UC-30: Enforce Role-Based Access Control
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Authenticated user performs an action in   | System sends the HTTP request to the backend
+     | the UI, such as clicking 'Approve          | with the Authorization: Bearer <JWT> header.
+     | Allocation'.                               |
+-----|--------------------------------------------|-------------------------------------------------
+  2  | —                                          | System's JwtAuthFilter intercepts the request
+     |                                            | before it reaches any controller.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | Filter extracts the token from the Authorization
+     |                                            | header, validates its cryptographic signature,
+     |                                            | and checks that it has not expired.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | Filter decodes the JWT claims and extracts the
+     |                                            | user's ID and role, such as WAREHOUSE_MANAGER.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | Filter sets the authenticated user in Spring
+     |                                            | Security's SecurityContext, making the role
+     |                                            | available for permission checks downstream.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System forwards the request to the target
+     |                                            | controller method, which is annotated with
+     |                                            | @PreAuthorize.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | Spring Security checks the user's role in the
+     |                                            | SecurityContext against the required role in the
+     |                                            | annotation.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | Role matches. System allows the request to
+     |                                            | proceed into the service layer and execute the
+     |                                            | business logic.
+-----|--------------------------------------------|-------------------------------------------------
+  9  | —                                          | System returns the result to the user with HTTP
+     |                                            | 200 OK.
+-----|--------------------------------------------|-------------------------------------------------
+ 10  | —                                          | System also enforces access control at the
+     |                                            | database layer: role-specific views restrict
+     |                                            | which columns and rows each role can query.
+----------------------------------------------------------------
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor User
+    participant UI as React Frontend
+    participant Filter as JwtAuthFilter
+    participant SC as SecurityContext
+    participant Controller as Target Controller
+    participant Service as Business Service
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    User->>UI: Click action, such as Approve Allocation
+    UI->>Filter: HTTP request + Authorization: Bearer <JWT>
+    Filter->>Filter: extractToken(header)
+    Filter->>Filter: validateJWT(token): check signature and expiry
+    Filter->>Filter: extractClaims(token): userId, role
+    Filter->>SC: setAuthentication(userId, role, authorities)
+    SC-->>Filter: Authentication set
+    Filter->>Controller: Forward request to endpoint
+    Controller->>Controller: @PreAuthorize("hasRole('WAREHOUSE_MANAGER')")
+    Controller->>SC: checkAuthority(WAREHOUSE_MANAGER)
+    SC-->>Controller: GRANTED
+    Controller->>Service: execute business logic
+    Service->>DB: Perform authorized DB operation
+    DB-->>Service: Result
+    Service-->>Controller: Result
+    Controller-->>UI: 200 OK with data
+    UI-->>User: Action completed successfully
+    Note over Filter,AL: If role check fails, system can reject the request with 403 and log the attempt.
+
+
+────────────────────────────────────────────────────────────────
+UC-31: Encrypt and Protect Sensitive Data
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Administrator fills in the new user        | System receives the form data via POST
+     | creation form including a plain-text       | /api/admin/users and immediately begins
+     | temporary password.                        | processing the password.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | —                                          | System validates that the password meets the
+     |                                            | minimum strength requirements: at least 8
+     |                                            | characters and at least one number.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System passes the plain-text password to the
+     |                                            | BCryptPasswordEncoder with a cost factor of 12.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | BCrypt computes a unique, salted hash.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System stores only the resulting BCrypt hash in
+     |                                            | the Users.password_hash column. The plain-text
+     |                                            | password is never written anywhere.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System clears the plain-text password string
+     |                                            | from memory immediately after hashing.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System inserts the user record into the database.
+     |                                            | The API response returned to the Admin contains
+     |                                            | the user ID, username, and role, but never the
+     |                                            | password or hash.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | All API communication travels over HTTPS,
+     |                                            | ensuring data is encrypted in transit.
+-----|--------------------------------------------|-------------------------------------------------
+  9  | —                                          | Role-specific database views ensure that
+     |                                            | sensitive financial fields are not accessible to
+     |                                            | users without the FINANCE_OFFICER or ADMIN role,
+     |                                            | even if they call the API directly.
+----------------------------------------------------------------
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant UC as UserController
+    participant US as UserService
+    participant BCE as BCryptEncoder
+    participant UR as UserRepository
+    participant DB as SQL Server
+
+    Admin->>UI: Create new user with password
+    UI->>UC: POST /api/admin/users {username, plainPassword, role} + JWT
+    UC->>UC: @PreAuthorize("ADMIN") validate
+    UC->>US: createUser(userData)
+    US->>US: validatePasswordStrength(plainPassword)
+    Note over US: Minimum 8 characters, must include a number
+    US->>BCE: encode(plainPassword, costFactor=12)
+    BCE->>BCE: BCrypt hash computation
+    BCE-->>US: passwordHash
+    US->>US: clearPlainPassword from memory
+    US->>UR: save(User{passwordHash, role, ...})
+    UR->>DB: INSERT INTO Users (password_hash, not plaintext)
+    DB-->>UR: user_id
+    UR-->>US: Saved User
+    US-->>UC: User created, no password in response
+    UC-->>UI: 201 Created {userId, username, role}
+    UI-->>Admin: User created securely
+
+================================================================
+END OF SECURITY MODULE
+================================================================

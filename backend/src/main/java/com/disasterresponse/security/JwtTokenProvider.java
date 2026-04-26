@@ -1,26 +1,26 @@
 package com.disasterresponse.security;
 
 import com.disasterresponse.config.JwtConfig;
-import io.jsonwebtoken.*;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.security.Key;
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
 /**
- * JWT Token Provider — UC-30, UC-31
+ * JWT Token Provider - UC-30, UC-31
  *
  * Handles all JWT operations:
- *  - generateToken()   : creates a signed JWT with userId and role claims
- *  - validateToken()   : checks signature and expiry
- *  - extractUserId()   : decodes the subject claim (user ID)
- *  - extractRole()     : decodes the "role" custom claim
- *
- * Security: uses HMAC-SHA256; secret key must be at least 256 bits.
- * Tokens expire after jwt.expiration-ms milliseconds (default 8 hours).
+ *  - generateToken(): creates a signed JWT with userId and role claims
+ *  - validateToken(): checks signature and expiry
+ *  - extractUserId(): decodes the subject claim (user ID)
+ *  - extractRole(): decodes the role claim
  */
 @Slf4j
 @Component
@@ -29,32 +29,47 @@ public class JwtTokenProvider {
 
     private final JwtConfig jwtConfig;
 
-    // TODO: Implement generateToken(Long userId, String role) → String
     public String generateToken(Long userId, String role) {
-        // Stub — implement JWT generation using jwtConfig.getSecret() and jwtConfig.getExpirationMs()
-        throw new UnsupportedOperationException("generateToken() not yet implemented");
+        Date issuedAt = new Date();
+        Date expiration = new Date(issuedAt.getTime() + jwtConfig.getExpirationMs());
+
+        return Jwts.builder()
+                .subject(String.valueOf(userId))
+                .issuer(jwtConfig.getIssuer())
+                .claim("role", role)
+                .issuedAt(issuedAt)
+                .expiration(expiration)
+                .signWith(getSigningKey())
+                .compact();
     }
 
-    // TODO: Implement validateToken(String token) → boolean
     public boolean validateToken(String token) {
-        // Stub — validate signature and check expiry; return false on JwtException
-        throw new UnsupportedOperationException("validateToken() not yet implemented");
+        try {
+            parseClaims(token);
+            return true;
+        } catch (JwtException | IllegalArgumentException ex) {
+            log.debug("Rejected JWT: {}", ex.getMessage());
+            return false;
+        }
     }
 
-    // TODO: Implement extractUserId(String token) → Long
     public Long extractUserId(String token) {
-        // Stub — parse token and return Long.parseLong(claims.getSubject())
-        throw new UnsupportedOperationException("extractUserId() not yet implemented");
+        return Long.parseLong(parseClaims(token).getSubject());
     }
 
-    // TODO: Implement extractRole(String token) → String
     public String extractRole(String token) {
-        // Stub — parse token and return (String) claims.get("role")
-        throw new UnsupportedOperationException("extractRole() not yet implemented");
+        return parseClaims(token).get("role", String.class);
     }
 
-    private Key getSigningKey() {
-        // TODO: return Keys.hmacShaKeyFor(jwtConfig.getSecret().getBytes(StandardCharsets.UTF_8));
-        throw new UnsupportedOperationException("getSigningKey() not yet implemented");
+    private Claims parseClaims(String token) {
+        return Jwts.parser()
+                .verifyWith(getSigningKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+    }
+
+    private SecretKey getSigningKey() {
+        return Keys.hmacShaKeyFor(jwtConfig.getSecret().getBytes(StandardCharsets.UTF_8));
     }
 }

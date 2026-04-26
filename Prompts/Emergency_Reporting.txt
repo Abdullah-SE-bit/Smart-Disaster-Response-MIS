@@ -1,0 +1,240 @@
+================================================================
+SMART DISASTER RESPONSE MIS
+Module: Emergency Reporting
+Use Cases: UC-04, UC-05, UC-06
+================================================================
+Each use case contains:
+  PART A — Main Success Scenario (Actor Interaction | System Response)
+  PART B — Sequence Diagram (Mermaid — paste at https://mermaid.live)
+================================================================
+
+
+────────────────────────────────────────────────────────────────
+UC-04: Submit Emergency Report
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Emergency Operator opens the 'Submit       | System displays the report form with fields
+     | Report' form from the main dashboard.      | for location, disaster type, severity level,
+     |                                            | and description.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Operator fills in the incident location    | System accepts the location input.
+     | (e.g., 'Sector G-10, Islamabad').          |
+-----|--------------------------------------------|-------------------------------------------------
+  3  | Operator selects the disaster type from    | System records the selected disaster type.
+     | the dropdown (FLOOD, EARTHQUAKE, FIRE,     |
+     | or OTHER).                                 |
+-----|--------------------------------------------|-------------------------------------------------
+  4  | Operator selects the severity level        | System records the selected severity.
+     | (LOW, MEDIUM, HIGH, or CRITICAL).          |
+-----|--------------------------------------------|-------------------------------------------------
+  5  | Operator writes a brief description of     | System accepts the description text.
+     | the incident in the text area.             |
+-----|--------------------------------------------|-------------------------------------------------
+  6  | Operator clicks the 'Submit Report'        | System validates that all required fields
+     | button.                                    | (location, type, severity) are filled.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System automatically captures the current
+     |                                            | date and time as the report timestamp
+     |                                            | (reported_at = NOW()).
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System sets the initial status of the report
+     |                                            | to PENDING.
+-----|--------------------------------------------|-------------------------------------------------
+  9  | —                                          | System inserts the new record into the
+     |                                            | EmergencyReports table and generates a unique
+     |                                            | report_id.
+-----|--------------------------------------------|-------------------------------------------------
+ 10  | —                                          | System writes a SUBMIT_REPORT entry into the
+     |                                            | AuditLog with the operator's user ID and
+     |                                            | timestamp.
+-----|--------------------------------------------|-------------------------------------------------
+ 11  | —                                          | System displays a confirmation message:
+     |                                            | 'Emergency Report #[ID] submitted
+     |                                            | successfully.'
+-----|--------------------------------------------|-------------------------------------------------
+ 12  | —                                          | System makes the new report immediately
+     |                                            | visible in the Active Incidents dashboard for
+     |                                            | all authorized users.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant EC as EmergencyController
+    participant ES as EmergencyService
+    participant ER as EmergencyRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Operator->>UI: Fill report form (location, type, severity)
+    UI->>EC: POST /api/reports {reportData} + JWT
+    EC->>EC: @PreAuthorize validate JWT & role
+    EC->>ES: createReport(reportData, userId)
+    ES->>ES: validate(reportData)
+    ES->>ES: set reportedAt = NOW(), status = PENDING
+    ES->>ER: save(report)
+    ER->>DB: INSERT INTO EmergencyReports
+    DB-->>ER: report_id generated
+    ER-->>ES: Saved Report object
+    ES->>AL: log(userId, "SUBMIT_REPORT", "EmergencyReports", reportId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    ES-->>EC: Report {reportId}
+    EC-->>UI: 201 Created {reportId, status: PENDING}
+    UI-->>Operator: "Report #ID submitted successfully"
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-05: View and Filter Emergency Reports
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | User navigates to the Incidents Dashboard  | System sends a GET /api/reports request to
+     | from the sidebar menu.                     | the EmergencyController, applying default
+     |                                            | filters (all active reports, sorted by
+     |                                            | severity: CRITICAL first).
+-----|--------------------------------------------|-------------------------------------------------
+  2  | —                                          | System retrieves report records from the
+     |                                            | EmergencyReports table using the composite
+     |                                            | index on (disaster_type, severity_level)
+     |                                            | for fast lookup.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System applies role-based visibility rules:
+     |                                            | Field Officers see only PENDING and ACTIVE
+     |                                            | reports; Admins see all including RESOLVED.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System returns the filtered list and renders
+     |                                            | it in a sortable table on screen.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | User selects 'FLOOD' from the Disaster     | System re-queries the database with the
+     | Type filter dropdown.                      | additional filter: WHERE disaster_type =
+     |                                            | 'FLOOD'.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | User selects 'HIGH' from the Severity      | System further narrows the query: AND
+     | filter.                                    | severity_level = 'HIGH'.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | User clicks the 'Apply Filters' button.    | System executes the filtered query against
+     |                                            | the database and returns the matching records.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System re-renders the table showing only
+     |                                            | FLOOD + HIGH severity reports, sorted by
+     |                                            | reported_at descending.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor User
+    participant UI as React Frontend
+    participant EC as EmergencyController
+    participant ES as EmergencyService
+    participant ER as EmergencyRepository
+    participant DB as SQL Server
+
+    User->>UI: Navigate to Incidents Dashboard
+    UI->>EC: GET /api/reports?type=FLOOD&severity=HIGH + JWT
+    EC->>EC: @PreAuthorize validate JWT & role
+    EC->>ES: getReports(filterParams, userRole)
+    ES->>ES: buildQueryFromFilters(filterParams)
+    ES->>ER: findByFilters(type, severity, status)
+    ER->>DB: SELECT FROM EmergencyReports WHERE ...
+    Note over ER,DB: uses idx_report_type_severity index
+    DB-->>ER: Filtered report rows
+    ER-->>ES: List of Report objects
+    ES->>ES: applyRoleVisibility(reports, userRole)
+    ES-->>EC: Filtered report list
+    EC-->>UI: 200 OK [reportList]
+    UI->>UI: Render sortable table (CRITICAL first)
+    UI-->>User: Display filtered incident list
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-06: Update Emergency Report Status
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Emergency Operator clicks on an existing   | System retrieves the full report record from
+     | report in the Incidents Dashboard to open  | the database and displays all details
+     | its detail view.                           | including current status.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Operator reviews the report and selects    | System captures the requested new status.
+     | 'ACTIVE' from the status dropdown.         |
+-----|--------------------------------------------|-------------------------------------------------
+  3  | Operator clicks the 'Update Status'        | System sends a PATCH /api/reports/{id}/status
+     | button.                                    | request to the EmergencyController.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System validates the status transition is
+     |                                            | permitted. Allowed transitions:
+     |                                            | PENDING → ACTIVE → RESOLVED.
+     |                                            | Skipping steps is not allowed.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System executes: UPDATE EmergencyReports SET
+     |                                            | status = 'ACTIVE' WHERE report_id = ?.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System writes an UPDATE_STATUS entry into the
+     |                                            | AuditLog, recording the old status, new
+     |                                            | status, the user who made the change, and
+     |                                            | the timestamp.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System returns the updated report object to
+     |                                            | the frontend.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System refreshes the report detail view and
+     |                                            | updates the status badge to show 'ACTIVE'
+     |                                            | in the incidents table.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant EC as EmergencyController
+    participant ES as EmergencyService
+    participant ER as EmergencyRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Operator->>UI: Open report, select new status (ACTIVE)
+    UI->>EC: PATCH /api/reports/{id}/status {status: ACTIVE} + JWT
+    EC->>EC: @PreAuthorize validate JWT & role
+    EC->>ES: updateStatus(reportId, newStatus, userId)
+    ES->>ER: findById(reportId)
+    ER->>DB: SELECT FROM EmergencyReports WHERE report_id = ?
+    DB-->>ER: Report record
+    ER-->>ES: Report object
+    ES->>ES: validateTransition(oldStatus, newStatus)
+    ES->>ER: updateStatus(reportId, ACTIVE)
+    ER->>DB: UPDATE EmergencyReports SET status = ACTIVE
+    DB-->>ER: Rows updated
+    ER-->>ES: OK
+    ES->>AL: log(userId, "UPDATE_STATUS", "EmergencyReports", reportId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    ES-->>EC: Updated report
+    EC-->>UI: 200 OK {reportId, status: ACTIVE}
+    UI-->>Operator: Status updated to ACTIVE
+
+----------------------------------------------------------------

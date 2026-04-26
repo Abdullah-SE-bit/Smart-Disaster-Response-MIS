@@ -1,0 +1,233 @@
+================================================================
+SMART DISASTER RESPONSE MIS
+Module: Hospital Coordination
+Use Cases: UC-15, UC-16, UC-17
+================================================================
+Each use case contains:
+  PART A — Main Success Scenario (Actor Interaction | System Response)
+  PART B — Sequence Diagram (Mermaid — paste at https://mermaid.live)
+================================================================
+
+
+────────────────────────────────────────────────────────────────
+UC-15: View Hospital Capacity
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Emergency Operator clicks 'Hospital        | System sends a GET /api/hospitals request and
+     | Coordination' in the sidebar.              | retrieves all hospital records from the
+     |                                            | Hospitals table.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | —                                          | System calculates the occupancy rate for each
+     |                                            | hospital: ((total_beds - available_beds) /
+     |                                            | total_beds) x 100.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System identifies hospitals where
+     |                                            | available_beds = 0 and marks them as
+     |                                            | FULL CAPACITY.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System renders a hospital table on screen.
+     |                                            | Full-capacity hospitals are highlighted in
+     |                                            | red; those with low availability are
+     |                                            | highlighted in amber.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | Operator filters hospitals by location     | System re-queries with a location filter and
+     | (e.g., 'Rawalpindi').                      | returns only hospitals in that area.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | Operator clicks on a specific hospital row | System retrieves and displays the hospital's
+     | to see more details.                       | full profile including total beds, available
+     |                                            | beds, admitted patients, and critical case
+     |                                            | count.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant HC as HospitalController
+    participant HS as HospitalService
+    participant HR as HospitalRepository
+    participant DB as SQL Server
+
+    Operator->>UI: Navigate to Hospital Coordination panel
+    UI->>HC: GET /api/hospitals + JWT
+    HC->>HC: @PreAuthorize validate JWT & role
+    HC->>HS: getAllHospitals()
+    HS->>HR: findAll()
+    HR->>DB: SELECT hospital_id, name, location, total_beds, available_beds FROM Hospitals
+    DB-->>HR: Hospital rows
+    HR-->>HS: List of Hospital objects
+    HS->>HS: computeOccupancyRate(totalBeds, availableBeds)
+    HS->>HS: flagFullCapacity(hospitals)
+    HS-->>HC: Enriched hospital list
+    HC-->>UI: 200 OK [hospitalList]
+    UI->>UI: Render table; highlight full-capacity hospitals in red
+    UI-->>Operator: Display hospital capacity overview
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-16: Admit Patient to Hospital
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Emergency Operator opens an active         | System retrieves all hospitals and sorts them
+     | emergency report and clicks 'Admit         | by available_beds descending, recommending the
+     | Patient'.                                  | hospital with the most capacity first.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Operator reviews the list and selects a    | System records the selected hospital ID.
+     | hospital with sufficient capacity.         |
+-----|--------------------------------------------|-------------------------------------------------
+  3  | Operator marks whether the case is         | System validates in real time that the
+     | critical (Critical toggle: Yes/No) and     | selected hospital's available_beds is still
+     | clicks 'Confirm Admission'.                | greater than 0.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System opens a database transaction
+     |                                            | (BEGIN TRANSACTION) with a row lock on the
+     |                                            | Hospitals record to prevent two operators
+     |                                            | from consuming the same last bed
+     |                                            | simultaneously.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System inserts a new record into the
+     |                                            | PatientAdmissions table: hospital_id,
+     |                                            | report_id, is_critical, admitted_at = NOW(),
+     |                                            | status = ADMITTED.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System executes: UPDATE Hospitals SET
+     |                                            | available_beds = available_beds - 1 WHERE
+     |                                            | hospital_id = ?.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System commits the transaction.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System writes an ADMIT_PATIENT entry into the
+     |                                            | AuditLog with the operator's ID and
+     |                                            | timestamp.
+-----|--------------------------------------------|-------------------------------------------------
+  9  | —                                          | System confirms: 'Patient admitted to
+     |                                            | [Hospital Name]. Remaining beds:
+     |                                            | [updated count].'
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant HC as HospitalController
+    participant HS as HospitalService
+    participant HR as HospitalRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Operator->>UI: Select report, choose hospital, click Admit Patient
+    UI->>HC: POST /api/hospitals/admit {hospitalId, reportId, isCritical} + JWT
+    HC->>HC: @PreAuthorize("OPERATOR") validate
+    HC->>HS: admitPatient(hospitalId, reportId, isCritical, userId)
+    HS->>HR: findById(hospitalId)
+    HR->>DB: SELECT available_beds FROM Hospitals WHERE hospital_id=? FOR UPDATE
+    DB-->>HR: available_beds = 5
+    HR-->>HS: Hospital object
+    HS->>HS: validate(availableBeds > 0)
+    HS->>DB: BEGIN TRANSACTION
+    HS->>DB: INSERT INTO PatientAdmissions (hospitalId, reportId, isCritical, status=ADMITTED)
+    DB-->>HS: admission_id
+    HS->>DB: UPDATE Hospitals SET available_beds = available_beds - 1 WHERE hospital_id=?
+    DB-->>HS: OK
+    HS->>DB: COMMIT TRANSACTION
+    DB-->>HS: Committed
+    HS->>AL: log(userId, "ADMIT_PATIENT", "PatientAdmissions", admissionId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    HS-->>HC: Admission confirmed
+    HC-->>UI: 201 Created {admissionId}
+    UI-->>Operator: Patient admitted, bed count updated
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-17: Discharge Patient
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Emergency Operator opens a hospital's      | System displays the patient's admission
+     | patient list and finds the patient to be   | record including admission date, hospital,
+     | discharged.                                | linked incident, and current status.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Operator clicks the 'Discharge' button     | System sends a PUT /api/hospitals/discharge/
+     | for the selected patient.                  | {admissionId} request.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System retrieves the admission record and
+     |                                            | confirms the current status is ADMITTED
+     |                                            | (not already discharged).
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System opens a database transaction.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System executes: UPDATE PatientAdmissions SET
+     |                                            | status = 'DISCHARGED' WHERE admission_id = ?.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System executes: UPDATE Hospitals SET
+     |                                            | available_beds = available_beds + 1 WHERE
+     |                                            | hospital_id = ?.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System commits the transaction.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System writes a DISCHARGE_PATIENT entry into
+     |                                            | the AuditLog with the operator's ID and
+     |                                            | timestamp.
+-----|--------------------------------------------|-------------------------------------------------
+  9  | —                                          | System updates the hospital panel to reflect
+     |                                            | the freed bed. The patient record now shows
+     |                                            | status as DISCHARGED with the discharge
+     |                                            | timestamp.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant HC as HospitalController
+    participant HS as HospitalService
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Operator->>UI: Open patient record, click Discharge
+    UI->>HC: PUT /api/hospitals/discharge/{admissionId} + JWT
+    HC->>HC: @PreAuthorize validate JWT & role
+    HC->>HS: dischargePatient(admissionId, userId)
+    HS->>DB: SELECT status, hospitalId FROM PatientAdmissions WHERE id=?
+    DB-->>HS: status=ADMITTED, hospitalId=2
+    HS->>HS: validate(status != DISCHARGED)
+    HS->>DB: BEGIN TRANSACTION
+    HS->>DB: UPDATE PatientAdmissions SET status=DISCHARGED WHERE admission_id=?
+    DB-->>HS: OK
+    HS->>DB: UPDATE Hospitals SET available_beds = available_beds + 1 WHERE hospital_id=?
+    DB-->>HS: OK
+    HS->>DB: COMMIT TRANSACTION
+    DB-->>HS: Committed
+    HS->>AL: log(userId, "DISCHARGE_PATIENT", "PatientAdmissions", admissionId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    HS-->>HC: Discharge confirmed
+    HC-->>UI: 200 OK {admissionId, status: DISCHARGED}
+    UI-->>Operator: Patient discharged, bed freed
+
+----------------------------------------------------------------

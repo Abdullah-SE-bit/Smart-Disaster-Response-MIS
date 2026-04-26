@@ -11,10 +11,10 @@ import com.disasterresponse.security.JwtTokenProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UC-01: authenticate() — validate credentials, generate JWT, log action
- * UC-02: logout()       — blacklist token, log action
+ * UC-01 and UC-02 authentication flow.
  */
 @Service
 @RequiredArgsConstructor
@@ -26,30 +26,42 @@ public class AuthService {
     private final TokenBlacklistRepository tokenBlacklistRepository;
     private final AuditService auditService;
 
-    /**
-     * UC-01: Authenticate user with username and password.
-     * Returns a JWT token + role on success.
-     * Throws AuthenticationException on invalid credentials or inactive account.
-     */
+    @Transactional(readOnly = true)
     public AuthResponse authenticate(LoginRequest request) {
-        // TODO:
-        // 1. Find user by username — throw AuthenticationException if not found
-        // 2. Verify passwordEncoder.matches(request.getPassword(), user.getPasswordHash())
-        // 3. Check user.isActive() — throw if false
-        // 4. Generate JWT: jwtTokenProvider.generateToken(userId, role)
-        // 5. Log: auditService.logAction(userId, "LOGIN_SUCCESS", "Users", userId)
-        // 6. Return new AuthResponse(token, role, fullName, userId)
-        throw new UnsupportedOperationException("authenticate() not yet implemented");
+        String username = request.getUsername().trim();
+        User user = userRepository.findByUsernameIgnoreCase(username)
+                .orElseThrow(() -> new AuthenticationException("Invalid username or password"));
+
+        if (!user.isActive()) {
+            throw new AuthenticationException("This account has been deactivated");
+        }
+
+        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            throw new AuthenticationException("Invalid username or password");
+        }
+
+        String token = jwtTokenProvider.generateToken(user.getUserId(), user.getRole());
+        auditService.logAction(user.getUserId(), "LOGIN_SUCCESS", "Users", user.getUserId());
+
+        return new AuthResponse(token, user.getRole(), user.getFullName(), user.getUserId());
     }
 
-    /**
-     * UC-02: Logout — blacklist the JWT so it cannot be reused.
-     */
+    @Transactional
     public void logout(String token) {
-        // TODO:
-        // 1. Extract userId from token
-        // 2. Save token to TokenBlacklist
-        // 3. Log: auditService.logAction(userId, "LOGOUT", "Users", userId)
-        throw new UnsupportedOperationException("logout() not yet implemented");
+        if (token == null || token.isBlank()) {
+            throw new AuthenticationException("Missing token");
+        }
+
+        if (!jwtTokenProvider.validateToken(token)) {
+            throw new AuthenticationException("Invalid token");
+        }
+
+        Long userId = jwtTokenProvider.extractUserId(token);
+
+        if (!tokenBlacklistRepository.existsByToken(token)) {
+            tokenBlacklistRepository.save(TokenBlacklist.builder().token(token).build());
+        }
+
+        auditService.logAction(userId, "LOGOUT", "Users", userId);
     }
 }

@@ -10,4 +10,5 @@ public class CreateUserRequest {
     @Email @NotBlank private String email;
     @NotBlank private String username;
     @NotBlank private String role; // Must match RoleConstants
+    private String temporaryPassword;
 }

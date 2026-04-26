@@ -31,3 +31,11 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Node ###
+node_modules/
+
+### Local DB config ###
+db.properties
+local.properties
+frontend/.env.local

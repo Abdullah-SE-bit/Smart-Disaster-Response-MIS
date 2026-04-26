@@ -1,5 +1,8 @@
 package com.disasterresponse.security;
 
+import com.disasterresponse.model.User;
+import com.disasterresponse.repository.TokenBlacklistRepository;
+import com.disasterresponse.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,6 +37,8 @@ import java.util.List;
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
+    private final TokenBlacklistRepository tokenBlacklistRepository;
+    private final UserRepository userRepository;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -43,13 +48,20 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
         String token = extractToken(request);
 
-        if (StringUtils.hasText(token) && jwtTokenProvider.validateToken(token)) {
+        if (StringUtils.hasText(token) && !tokenBlacklistRepository.existsByToken(token) && jwtTokenProvider.validateToken(token)) {
             Long userId = jwtTokenProvider.extractUserId(token);
-            String role  = jwtTokenProvider.extractRole(token);
+            String role = jwtTokenProvider.extractRole(token);
+            User user = userRepository.findById(userId).orElse(null);
 
-            var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role));
-            var auth = new UsernamePasswordAuthenticationToken(userId, null, authorities);
-            SecurityContextHolder.getContext().setAuthentication(auth);
+            if (user != null && user.isActive() && StringUtils.hasText(role) && role.equals(user.getRole())) {
+                var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role));
+                var auth = new UsernamePasswordAuthenticationToken(userId, null, authorities);
+                SecurityContextHolder.getContext().setAuthentication(auth);
+            } else {
+                SecurityContextHolder.clearContext();
+            }
+        } else if (StringUtils.hasText(token)) {
+            SecurityContextHolder.clearContext();
         }
 
         filterChain.doFilter(request, response);

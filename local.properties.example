@@ -1,0 +1,4 @@
+# Copy this file to local.properties in the project root if port 8080 is busy.
+# This file is gitignored so each collaborator can use their own local port.
+
+server.port=8081

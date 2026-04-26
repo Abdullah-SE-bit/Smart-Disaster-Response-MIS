@@ -1,0 +1,156 @@
+================================================================
+SMART DISASTER RESPONSE MIS
+Module: Audit & Monitoring
+Use Cases: UC-28, UC-29
+================================================================
+Each use case contains:
+  PART A — Main Success Scenario (Actor Interaction | System Response)
+  PART B — Sequence Diagram (Mermaid — paste at https://mermaid.live)
+================================================================
+
+
+────────────────────────────────────────────────────────────────
+UC-28: View Audit Logs
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Administrator navigates to the Audit &     | System sends a GET /api/audit request to the
+     | Monitoring panel.                          | AuditController.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | —                                          | System queries the AuditLog table using the
+     |                                            | index on the timestamp column, retrieving
+     |                                            | the most recent 50 records by default.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System renders the logs in a paginated table
+     |                                            | showing: log ID, user who performed the
+     |                                            | action, action description, table affected,
+     |                                            | record ID, and timestamp.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | Admin selects a specific user from the     | System re-queries: WHERE user_id = ? and
+     | User filter dropdown.                      | refreshes the table with only that user's
+     |                                            | logged actions.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | Admin sets a date range from 1st to 31st   | System re-queries: WHERE timestamp BETWEEN
+     | of the current month.                      | ? AND ? and returns all log entries in that
+     |                                            | period.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | Admin selects 'DISPATCH_RESOURCE' from     | System further filters: AND action =
+     | the Action Type filter.                    | 'DISPATCH_RESOURCE' and shows only resource
+     |                                            | dispatch events.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System confirms the audit log is read-only.
+     |                                            | No user — including the Administrator — can
+     |                                            | edit, delete, or modify any log entry.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant ALC as AuditController
+    participant ALS as AuditService
+    participant ALR as AuditRepository
+    participant DB as SQL Server
+
+    Admin->>UI: Navigate to Audit & Monitoring
+    UI->>ALC: GET /api/audit?userId=ALL&from=2025-01-01 + JWT
+    ALC->>ALC: @PreAuthorize("ADMIN") validate
+    ALC->>ALS: getAuditLogs(filterParams)
+    ALS->>ALR: findByFilters(userId, action, table, dateRange)
+    ALR->>DB: SELECT * FROM AuditLog WHERE timestamp BETWEEN ? AND ?
+    Note over ALR,DB: uses index on AuditLog.timestamp
+    DB-->>ALR: Audit log rows (paginated)
+    ALR-->>ALS: List of AuditLog objects
+    ALS-->>ALC: Filtered audit log list
+    ALC-->>UI: 200 OK {auditLogs, totalCount, page}
+    UI->>UI: Render paginated, sortable log table
+    UI-->>Admin: Display timestamped audit trail
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-29: Monitor System Performance
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Administrator navigates to the System      | System displays the last recorded benchmark
+     | Performance panel.                         | results along with a 'Run New Benchmark'
+     |                                            | button.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Administrator clicks 'Run New Benchmark'.  | System executes SET STATISTICS TIME ON in
+     |                                            | SQL Server to activate query timing
+     |                                            | measurement.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System runs the test query WITHOUT an index
+     |                                            | (after temporarily disabling the relevant
+     |                                            | index): SELECT * FROM EmergencyReports WHERE
+     |                                            | disaster_type = 'FLOOD'. It records the CPU
+     |                                            | time and elapsed time.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System runs the same query WITH the active
+     |                                            | index (idx_report_type_severity). It records
+     |                                            | the CPU time and elapsed time.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System runs a reporting query via the
+     |                                            | vw_ActiveEmergencies VIEW and records the
+     |                                            | latency.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System runs the same reporting query directly
+     |                                            | against the base EmergencyReports TABLE and
+     |                                            | records the latency.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System executes SET STATISTICS TIME OFF to
+     |                                            | stop timing.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System calculates the index improvement
+     |                                            | percentage: ((non-indexed time - indexed
+     |                                            | time) / non-indexed time) x 100.
+-----|--------------------------------------------|-------------------------------------------------
+  9  | —                                          | System renders a comparison table and bar
+     |                                            | chart: indexed vs non-indexed query times,
+     |                                            | view vs table latency, showing improvement
+     |                                            | percentages for each.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant PC as PerformanceController
+    participant PS as PerformanceService
+    participant DB as SQL Server
+
+    Admin->>UI: Navigate to System Performance panel
+    UI->>PC: GET /api/performance/benchmark + JWT
+    PC->>PC: @PreAuthorize("ADMIN") validate
+    PC->>PS: runPerformanceBenchmarks()
+    PS->>DB: SET STATISTICS TIME ON
+    PS->>DB: Run test query WITHOUT index (SELECT FROM EmergencyReports WHERE disaster_type=?)
+    DB-->>PS: Result + elapsed time (no index)
+    PS->>DB: Run same query WITH index (idx_report_type_severity active)
+    DB-->>PS: Result + elapsed time (with index)
+    PS->>DB: Run query via VIEW (vw_ActiveEmergencies)
+    DB-->>PS: Result + view latency
+    PS->>DB: Run same query via BASE TABLE
+    DB-->>PS: Result + base table latency
+    PS->>DB: SET STATISTICS TIME OFF
+    PS->>PS: compileBenchmarkReport(indexedTime, nonIndexedTime, viewTime, tableTime)
+    PS-->>PC: Benchmark report
+    PC-->>UI: 200 OK {benchmarkResults}
+    UI->>UI: Render comparison table and improvement % bars
+    UI-->>Admin: Display performance metrics report
+
+----------------------------------------------------------------

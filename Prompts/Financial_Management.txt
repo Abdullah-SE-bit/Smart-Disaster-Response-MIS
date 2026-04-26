@@ -1,0 +1,306 @@
+================================================================
+SMART DISASTER RESPONSE MIS
+Module: Financial Management
+Use Cases: UC-18, UC-19, UC-20, UC-21
+================================================================
+Each use case contains:
+  PART A — Main Success Scenario (Actor Interaction | System Response)
+  PART B — Sequence Diagram (Mermaid — paste at https://mermaid.live)
+================================================================
+
+
+────────────────────────────────────────────────────────────────
+UC-18: Record Donation
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Finance Officer navigates to Financial     | System displays the donation form with fields
+     | Management and clicks 'Add Donation'.      | for donor name, donation type, amount, date,
+     |                                            | linked disaster event, and description.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Officer fills in all required fields       | System validates that the amount is greater
+     | including the donor's name, the monetary   | than zero and all required fields are
+     | amount, and selects the related disaster   | complete.
+     | event from a dropdown.                     |
+-----|--------------------------------------------|-------------------------------------------------
+  3  | Officer clicks 'Save Donation'.            | System inserts a new record into the
+     |                                            | Transactions table with type = DONATION and
+     |                                            | is_approved = false.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | The database trigger
+     |                                            | trg_AuditFinancialTransaction fires
+     |                                            | automatically on the INSERT and writes a
+     |                                            | TRANSACTION_RECORDED entry into the AuditLog.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System creates an ApprovalRequest of type
+     |                                            | FINANCIAL with status = PENDING, assigning
+     |                                            | it to the Administrator role for review.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System notifies the Administrator that a new
+     |                                            | donation entry is awaiting approval.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System confirms to the officer: 'Donation
+     |                                            | recorded successfully — pending approval
+     |                                            | before appearing in financial reports.'
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor FinOfficer as Finance Officer
+    participant UI as React Frontend
+    participant FC as FinanceController
+    participant FS as FinanceService
+    participant TR as TransactionRepository
+    participant AR as ApprovalRepository
+    participant DB as SQL Server
+    participant TRG as DB Trigger
+    participant AL as AuditLog
+
+    FinOfficer->>UI: Fill donation form (donor, amount, event)
+    UI->>FC: POST /api/finance/donations {donationData} + JWT
+    FC->>FC: @PreAuthorize("FINANCE_OFFICER") validate
+    FC->>FS: recordDonation(donationData, officerId)
+    FS->>FS: validate(amount > 0)
+    FS->>TR: save(Transaction{type=DONATION, isApproved=false})
+    TR->>DB: INSERT INTO Transactions
+    DB->>TRG: trg_AuditFinancialTransaction fires
+    TRG->>DB: INSERT INTO AuditLog (action=TRANSACTION_RECORDED)
+    DB-->>TRG: OK
+    DB-->>TR: transaction_id
+    FS->>AR: createApprovalRequest(FINANCIAL, transactionId, officerId)
+    AR->>DB: INSERT INTO ApprovalRequests (status=PENDING)
+    DB-->>AR: request_id
+    AR-->>FS: Approval request created
+    FS-->>FC: Donation recorded
+    FC-->>UI: 201 Created {transactionId, status: PENDING_APPROVAL}
+    UI-->>FinOfficer: Donation recorded, pending approval
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-19: Record Expense
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Finance Officer clicks 'Add Expense' in    | System displays the expense form with fields
+     | the Financial Management panel.            | for expense category, amount, vendor name,
+     |                                            | date, linked disaster event, and description.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Officer selects the expense category       | System validates that the amount is greater
+     | (e.g., TRANSPORTATION, MEDICAL, FOOD) and  | than zero.
+     | enters the amount and vendor details.      |
+-----|--------------------------------------------|-------------------------------------------------
+  3  | Officer links the expense to a specific    | System checks whether the total expenses for
+     | disaster event from the dropdown and       | the linked event would exceed the allocated
+     | clicks 'Save Expense'.                     | budget. If within budget, processing
+     |                                            | continues.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System inserts a new record into the
+     |                                            | Transactions table with type = EXPENSE and
+     |                                            | is_approved = false.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | The database trigger
+     |                                            | trg_AuditFinancialTransaction fires and writes
+     |                                            | a TRANSACTION_RECORDED entry into the
+     |                                            | AuditLog.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System creates an ApprovalRequest of type
+     |                                            | FINANCIAL with status = PENDING for the
+     |                                            | Administrator.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System notifies the Administrator of the new
+     |                                            | pending expense.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System confirms: 'Expense recorded
+     |                                            | successfully — awaiting financial approval.'
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor FinOfficer as Finance Officer
+    participant UI as React Frontend
+    participant FC as FinanceController
+    participant FS as FinanceService
+    participant TR as TransactionRepository
+    participant AR as ApprovalRepository
+    participant DB as SQL Server
+    participant TRG as DB Trigger
+
+    FinOfficer->>UI: Fill expense form (category, amount, vendor, event)
+    UI->>FC: POST /api/finance/expenses {expenseData} + JWT
+    FC->>FC: @PreAuthorize("FINANCE_OFFICER") validate
+    FC->>FS: recordExpense(expenseData, officerId)
+    FS->>FS: validate(amount > 0)
+    FS->>FS: checkBudget(reportId, amount)
+    FS->>TR: save(Transaction{type=EXPENSE, isApproved=false})
+    TR->>DB: INSERT INTO Transactions
+    DB->>TRG: trg_AuditFinancialTransaction fires
+    TRG->>DB: INSERT INTO AuditLog (action=TRANSACTION_RECORDED)
+    DB-->>TRG: OK
+    DB-->>TR: transaction_id
+    FS->>AR: createApprovalRequest(FINANCIAL, transactionId, officerId)
+    AR->>DB: INSERT INTO ApprovalRequests (status=PENDING)
+    DB-->>AR: request_id
+    AR-->>FS: Approval request created
+    FS-->>FC: Expense recorded
+    FC-->>UI: 201 Created {transactionId, status: PENDING_APPROVAL}
+    UI-->>FinOfficer: Expense recorded, pending approval
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-20: Approve Financial Transaction
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Administrator navigates to the Financial   | System displays all pending financial
+     | Approvals panel.                           | transactions (type = FINANCIAL, status =
+     |                                            | PENDING), showing amount, type, linked event,
+     |                                            | and submitting officer.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Administrator clicks on a transaction to   | System retrieves and displays the complete
+     | review its full details.                   | transaction record including donor/vendor
+     |                                            | name, category, amount, and event context.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | Administrator reviews the details and      | System validates that the approver's user ID
+     | clicks 'Approve'.                          | is different from the submitting officer's
+     |                                            | user ID (self-approval prevention).
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System updates the ApprovalRequests record:
+     |                                            | status = APPROVED, reviewed_by = admin ID,
+     |                                            | reviewed_at = NOW().
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System executes: UPDATE Transactions SET
+     |                                            | is_approved = 1 WHERE transaction_id = ?.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | The database trigger
+     |                                            | trg_AuditFinancialTransaction fires on the
+     |                                            | UPDATE and writes a TRANSACTION_APPROVED
+     |                                            | entry into the AuditLog.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System notifies the Finance Officer who
+     |                                            | submitted the transaction that it has been
+     |                                            | approved.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System confirms: 'Transaction approved. It
+     |                                            | will now appear in financial summary reports.'
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant FC as FinanceController
+    participant FS as FinanceService
+    participant AR as ApprovalRepository
+    participant TR as TransactionRepository
+    participant DB as SQL Server
+    participant TRG as DB Trigger
+    participant AL as AuditLog
+
+    Admin->>UI: Open Financial Approvals, click Approve
+    UI->>FC: PUT /api/finance/approvals/{id}/approve {remarks} + JWT
+    FC->>FC: @PreAuthorize("ADMIN") validate
+    FC->>FS: approveTransaction(approvalId, adminId, remarks)
+    FS->>AR: findById(approvalId)
+    AR->>DB: SELECT FROM ApprovalRequests WHERE request_id=?
+    DB-->>AR: Approval record
+    AR-->>FS: ApprovalRequest object
+    FS->>DB: UPDATE ApprovalRequests SET status=APPROVED, reviewedBy=?, reviewedAt=NOW()
+    DB-->>FS: OK
+    FS->>TR: approve(transactionId)
+    TR->>DB: UPDATE Transactions SET is_approved=1 WHERE transaction_id=?
+    DB->>TRG: trg_AuditFinancialTransaction fires (UPDATE event)
+    TRG->>DB: INSERT INTO AuditLog (action=TRANSACTION_APPROVED)
+    DB-->>TRG: OK
+    DB-->>TR: OK
+    FS-->>FC: Approval confirmed
+    FC-->>UI: 200 OK {transactionId, isApproved: true}
+    UI-->>Admin: Transaction approved
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-21: View Financial Summary Report
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Finance Officer navigates to the Financial | System sends a GET /api/finance/summary
+     | Reports section.                           | request to the FinanceController.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | —                                          | System queries the vw_FinanceSummary database
+     |                                            | view (which pre-joins and aggregates
+     |                                            | Transactions data) filtered to only include
+     |                                            | records where is_approved = true.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System groups the results by transaction_type:
+     |                                            | DONATION, EXPENSE, PROCUREMENT.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System calculates the net balance:
+     |                                            | Total Donations - Total Expenses.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System assembles the summary data and returns
+     |                                            | it to the frontend.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System renders a bar chart showing donations
+     |                                            | vs expenses, a totals summary table, and a
+     |                                            | net balance indicator.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | Officer selects a specific disaster event  | System re-queries the view with a WHERE
+     | from the event filter dropdown.            | report_id = ? filter and refreshes the charts
+     |                                            | to show financial data for that specific
+     |                                            | event only.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | Officer selects a custom date range using  | System re-queries with the date range applied
+     | the date pickers.                          | and refreshes all charts and totals.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor FinOfficer as Finance Officer
+    participant UI as React Frontend
+    participant FC as FinanceController
+    participant FS as FinanceService
+    participant DB as SQL Server
+
+    FinOfficer->>UI: Navigate to Financial Reports
+    UI->>FC: GET /api/finance/summary?from=2025-01-01&to=2025-12-31 + JWT
+    FC->>FC: @PreAuthorize("FINANCE_OFFICER","ADMIN") validate
+    FC->>FS: getFinancialSummary(dateRange)
+    FS->>DB: SELECT * FROM vw_FinanceSummary WHERE transaction_date BETWEEN ? AND ?
+    DB-->>FS: Aggregated summary rows
+    FS->>FS: groupByType(donations, expenses, procurement)
+    FS->>FS: computeNetBalance(totalDonations - totalExpenses)
+    FS-->>FC: Summary object {donations, expenses, netBalance}
+    FC-->>UI: 200 OK {financialSummary}
+    UI->>UI: Render bar charts and totals table
+    UI-->>FinOfficer: Display financial summary dashboard
+
+----------------------------------------------------------------

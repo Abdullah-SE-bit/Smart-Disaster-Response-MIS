@@ -1,0 +1,237 @@
+================================================================
+SMART DISASTER RESPONSE MIS
+Module: Rescue Team Management
+Use Cases: UC-07, UC-08, UC-09
+================================================================
+Each use case contains:
+  PART A — Main Success Scenario (Actor Interaction | System Response)
+  PART B — Sequence Diagram (Mermaid — paste at https://mermaid.live)
+================================================================
+
+
+────────────────────────────────────────────────────────────────
+UC-07: View Rescue Teams
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Emergency Operator clicks 'Rescue Teams'   | System sends a GET /api/teams request to the
+     | in the sidebar navigation.                 | TeamController.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | —                                          | System queries the RescueTeams table using the
+     |                                            | composite index on (status, team_type) for
+     |                                            | fast retrieval.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System retrieves all team records including
+     |                                            | team name, type, current location, and
+     |                                            | availability status.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System renders the team list in a table on
+     |                                            | screen, with AVAILABLE teams shown prominently
+     |                                            | at the top.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | Operator selects 'MEDICAL' from the Team   | System re-queries: WHERE team_type = 'MEDICAL'
+     | Type filter.                               | and returns only medical teams.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | Operator selects 'AVAILABLE' from the      | System further filters: AND status =
+     | Status filter.                             | 'AVAILABLE' and refreshes the table showing
+     |                                            | only available medical teams.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System displays a highlighted alert banner if
+     |                                            | zero teams are currently available, prompting
+     |                                            | the operator to check back or escalate.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant TC as TeamController
+    participant TS as TeamService
+    participant TR as TeamRepository
+    participant DB as SQL Server
+
+    Operator->>UI: Navigate to Rescue Teams panel
+    UI->>TC: GET /api/teams?type=MEDICAL&status=AVAILABLE + JWT
+    TC->>TC: @PreAuthorize validate JWT & role
+    TC->>TS: getTeams(filterParams)
+    TS->>TR: findByTypeAndStatus(type, status)
+    TR->>DB: SELECT FROM RescueTeams WHERE ...
+    Note over TR,DB: uses idx_team_status_type index
+    DB-->>TR: Team records
+    TR-->>TS: List of Team objects
+    TS-->>TC: Team list
+    TC-->>UI: 200 OK [teamList]
+    UI->>UI: Render teams table
+    UI-->>Operator: Display teams with availability
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-08: Assign Rescue Team to Emergency
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Emergency Operator opens an active         | System retrieves and displays a list of rescue
+     | emergency report and clicks the 'Assign    | teams that are currently AVAILABLE, filtered
+     | Rescue Team' button.                       | by team type relevant to the disaster.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Operator reviews the available teams and   | System records the selected team ID and the
+     | selects the most appropriate one based on  | current report ID.
+     | location and type.                         |
+-----|--------------------------------------------|-------------------------------------------------
+  3  | Operator clicks the 'Confirm Assignment'   | System validates that the selected team's
+     | button.                                    | status is still AVAILABLE to guard against
+     |                                            | race conditions.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System creates an ApprovalRequest record of
+     |                                            | type TEAM_DEPLOYMENT with status = PENDING,
+     |                                            | linking it to the operator's user ID.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System notifies the authorised approver role
+     |                                            | that a team deployment request is awaiting
+     |                                            | review.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | Upon approval, system begins a database
+     |                                            | transaction.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System inserts a new record into the
+     |                                            | TeamAssignments table, recording the team ID,
+     |                                            | report ID, and assigned_at timestamp.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | The database trigger trg_UpdateTeamStatus
+     |                                            | fires automatically and executes:
+     |                                            | UPDATE RescueTeams SET status = 'ASSIGNED'
+     |                                            | WHERE team_id = ?.
+-----|--------------------------------------------|-------------------------------------------------
+  9  | —                                          | System commits the transaction and writes an
+     |                                            | ASSIGN_TEAM entry into the AuditLog.
+-----|--------------------------------------------|-------------------------------------------------
+ 10  | —                                          | System displays 'Team assigned successfully'
+     |                                            | and updates the report detail view to show
+     |                                            | the assigned team.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant TC as TeamController
+    participant TS as TeamService
+    participant AR as ApprovalRepository
+    participant DB as SQL Server
+    participant TRG as DB Trigger
+    participant AL as AuditLog
+
+    Operator->>UI: Select active report, choose team, click Assign
+    UI->>TC: POST /api/teams/assign {teamId, reportId} + JWT
+    TC->>TC: @PreAuthorize("OPERATOR") validate JWT
+    TC->>TS: requestTeamAssignment(teamId, reportId, operatorId)
+    TS->>DB: SELECT status FROM RescueTeams WHERE team_id = ?
+    DB-->>TS: status = AVAILABLE
+    TS->>AR: createApprovalRequest(TEAM_DEPLOYMENT, teamId, operatorId)
+    AR->>DB: INSERT INTO ApprovalRequests (status=PENDING)
+    DB-->>AR: request_id
+    AR-->>TS: ApprovalRequest created
+    Note over TS,DB: Approval reviewed separately (UC-23)
+    TS->>DB: INSERT INTO TeamAssignments (teamId, reportId, status=ASSIGNED)
+    DB->>TRG: trg_UpdateTeamStatus fires
+    TRG->>DB: UPDATE RescueTeams SET status=ASSIGNED WHERE team_id=?
+    DB-->>TRG: OK
+    TS->>AL: log(operatorId, "ASSIGN_TEAM", "TeamAssignments", assignId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    TS-->>TC: Assignment confirmed
+    TC-->>UI: 201 Created {assignmentId}
+    UI-->>Operator: Team assigned successfully
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-09: Update Rescue Team Status
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Field Officer selects a rescue team from   | System displays the team's current details:
+     | the teams panel and opens its detail view. | type, location, current status (e.g., BUSY),
+     |                                            | and active assignment.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Field Officer selects 'COMPLETED' from the | System captures the requested new status.
+     | status update dropdown.                    |
+-----|--------------------------------------------|-------------------------------------------------
+  3  | Field Officer clicks 'Update Status'.      | System validates the transition is logical:
+     |                                            | ASSIGNED → BUSY → COMPLETED are the only
+     |                                            | permitted forward steps.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System updates the TeamAssignments record:
+     |                                            | sets status = COMPLETED and records the
+     |                                            | completed_at timestamp as NOW().
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System updates the RescueTeams record: sets
+     |                                            | status = COMPLETED.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | The database trigger trg_ResetTeamOnComplete
+     |                                            | fires automatically and executes:
+     |                                            | UPDATE RescueTeams SET status = 'AVAILABLE'
+     |                                            | WHERE team_id = ?.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System writes a TEAM_COMPLETED entry into the
+     |                                            | AuditLog with the user ID and timestamp.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System refreshes the team panel, showing the
+     |                                            | team's status as AVAILABLE and ready for
+     |                                            | future assignments.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor FieldOfficer
+    participant UI as React Frontend
+    participant TC as TeamController
+    participant TS as TeamService
+    participant TR as TeamRepository
+    participant DB as SQL Server
+    participant TRG as DB Trigger
+    participant AL as AuditLog
+
+    FieldOfficer->>UI: Select team, set status to COMPLETED
+    UI->>TC: PATCH /api/teams/{id}/status {status: COMPLETED} + JWT
+    TC->>TC: @PreAuthorize validate JWT & role
+    TC->>TS: updateTeamStatus(teamId, COMPLETED, userId)
+    TS->>TR: findById(teamId)
+    TR->>DB: SELECT FROM RescueTeams WHERE team_id = ?
+    DB-->>TR: Team record (status=BUSY)
+    TR-->>TS: Team object
+    TS->>TS: validateTransition(BUSY -> COMPLETED)
+    TS->>DB: UPDATE TeamAssignments SET status=COMPLETED, completedAt=NOW()
+    TS->>DB: UPDATE RescueTeams SET status=COMPLETED
+    DB->>TRG: trg_ResetTeamOnComplete fires
+    TRG->>DB: UPDATE RescueTeams SET status=AVAILABLE
+    DB-->>TRG: OK
+    TS->>AL: log(userId, "TEAM_COMPLETED", "RescueTeams", teamId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    TS-->>TC: Status updated
+    TC-->>UI: 200 OK {teamId, status: AVAILABLE}
+    UI-->>FieldOfficer: Team marked as Completed & now Available
+
+----------------------------------------------------------------

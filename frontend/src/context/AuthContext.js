@@ -1,33 +1,57 @@
-import React, { createContext, useState, useContext } from 'react';
+import React, { createContext, useContext, useState } from 'react';
+import { readAuthFromToken } from '../utils/jwt';
 
-/**
- * AuthContext — stores JWT, role, and user info.
- * Used by PrivateRoute and all service calls.
- * UC-01: login() stores token after successful auth
- * UC-02: logout() clears token from localStorage
- */
 const AuthContext = createContext(null);
 
+const AUTH_KEYS = ['token', 'role', 'fullName', 'userId'];
+
+const clearStoredAuth = () => {
+  AUTH_KEYS.forEach((key) => localStorage.removeItem(key));
+};
+
+const readStoredAuth = () => {
+  const token = localStorage.getItem('token');
+  if (!token) {
+    return null;
+  }
+
+  const tokenAuth = readAuthFromToken(token);
+  if (!tokenAuth) {
+    clearStoredAuth();
+    return null;
+  }
+
+  return {
+    ...tokenAuth,
+    fullName: localStorage.getItem('fullName')
+  };
+};
+
 export function AuthProvider({ children }) {
-  const [auth, setAuth] = useState(() => {
-    // Restore session from localStorage on page refresh
-    const token    = localStorage.getItem('token');
-    const role     = localStorage.getItem('role');
-    const fullName = localStorage.getItem('fullName');
-    const userId   = localStorage.getItem('userId');
-    return token ? { token, role, fullName, userId } : null;
-  });
+  const [auth, setAuth] = useState(readStoredAuth);
 
   const login = (authData) => {
-    localStorage.setItem('token',    authData.token);
-    localStorage.setItem('role',     authData.role);
+    const tokenAuth = readAuthFromToken(authData.token);
+    if (!tokenAuth) {
+      throw new Error('Invalid authentication token');
+    }
+
+    localStorage.setItem('token', authData.token);
     localStorage.setItem('fullName', authData.fullName);
-    localStorage.setItem('userId',   authData.userId);
-    setAuth(authData);
+    localStorage.removeItem('role');
+    localStorage.removeItem('userId');
+
+    const nextAuth = {
+      ...tokenAuth,
+      fullName: authData.fullName
+    };
+
+    setAuth(nextAuth);
+    return nextAuth;
   };
 
   const logout = () => {
-    localStorage.clear();
+    clearStoredAuth();
     setAuth(null);
   };
 

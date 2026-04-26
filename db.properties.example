@@ -1,0 +1,7 @@
+# Copy this file to db.properties in the project root and replace the values
+# with your local SQL Server connection details. The real db.properties file
+# is gitignored so each collaborator can use their own local database.
+
+spring.datasource.url=jdbc:sqlserver://localhost:1433;databaseName=DRDB;trustServerCertificate=true
+spring.datasource.username=sa
+spring.datasource.password=YourStrong@Passw0rd

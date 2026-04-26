@@ -1,16 +1,20 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { getDefaultRouteForRole } from '../../utils/roleHelpers';
 
-/**
- * UC-30: Role-Based Route Guard.
- * Redirects to /login if not authenticated.
- * Redirects to /login if the user's role is not in the allowed roles list.
- */
 function PrivateRoute({ children, roles }) {
   const { auth } = useAuth();
-  if (!auth) return <Navigate to="/login" />;
-  if (roles && !roles.includes(auth.role)) return <Navigate to="/login" />;
+  const location = useLocation();
+
+  if (!auth) {
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  }
+
+  if (roles && !roles.includes(auth.role)) {
+    return <Navigate to={getDefaultRouteForRole(auth.role)} replace />;
+  }
+
   return children;
 }
 

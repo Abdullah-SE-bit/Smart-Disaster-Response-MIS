@@ -1,7 +1,8 @@
 package com.disasterresponse.controller;
 
 import com.disasterresponse.dto.request.CreateUserRequest;
-import com.disasterresponse.model.User;
+import com.disasterresponse.dto.request.UpdateUserRequest;
+import com.disasterresponse.dto.response.UserResponse;
 import com.disasterresponse.security.SecurityContextHelper;
 import com.disasterresponse.service.UserService;
 import jakarta.validation.Valid;
@@ -14,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * UC-03: Manage user accounts (Admin only)
+ * UC-03: manage user accounts (Admin only).
  */
 @RestController
 @RequestMapping("/api/admin/users")
@@ -26,15 +27,23 @@ public class UserController {
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<User> createUser(@Valid @RequestBody CreateUserRequest request) {
+    public ResponseEntity<UserResponse> createUser(@Valid @RequestBody CreateUserRequest request) {
         Long adminId = securityContextHelper.getCurrentUserId();
         return ResponseEntity.status(HttpStatus.CREATED).body(userService.createUser(request, adminId));
     }
 
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<List<User>> getAllUsers() {
+    public ResponseEntity<List<UserResponse>> getAllUsers() {
         return ResponseEntity.ok(userService.getAllUsers());
+    }
+
+    @PutMapping("/{userId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<UserResponse> updateUser(@PathVariable Long userId,
+                                                   @Valid @RequestBody UpdateUserRequest request) {
+        Long adminId = securityContextHelper.getCurrentUserId();
+        return ResponseEntity.ok(userService.updateUser(userId, request, adminId));
     }
 
     @DeleteMapping("/{userId}/deactivate")

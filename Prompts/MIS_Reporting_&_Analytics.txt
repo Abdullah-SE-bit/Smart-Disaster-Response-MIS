@@ -1,0 +1,214 @@
+================================================================
+SMART DISASTER RESPONSE MIS
+Module: MIS Reporting & Analytics
+Use Cases: UC-25, UC-26, UC-27
+================================================================
+Each use case contains:
+  PART A — Main Success Scenario (Actor Interaction | System Response)
+  PART B — Sequence Diagram (Mermaid — paste at https://mermaid.live)
+================================================================
+
+
+────────────────────────────────────────────────────────────────
+UC-25: View Incident Statistics Dashboard
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Administrator or Operator navigates to     | System sends parallel GET requests to the
+     | the MIS Dashboard from the main menu.      | ReportingController for incident statistics
+     |                                            | data.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | —                                          | System queries the vw_ActiveEmergencies view
+     |                                            | and groups results by disaster_type (FLOOD,
+     |                                            | EARTHQUAKE, FIRE, OTHER) to produce count
+     |                                            | totals.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System queries the EmergencyReports table and
+     |                                            | groups by severity_level to produce a severity
+     |                                            | distribution breakdown.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System queries the EmergencyReports table
+     |                                            | grouped by location to produce a geographic
+     |                                            | frequency map.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System assembles all three datasets and
+     |                                            | returns them to the frontend.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System renders a bar chart for incident counts
+     |                                            | by type, a pie chart for severity
+     |                                            | distribution, and a ranked location table.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | User selects 'This Month' from the time    | System re-queries all three datasets with
+     | period filter.                             | WHERE reported_at >= first day of current
+     |                                            | month and refreshes all charts.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | User clicks on the 'CRITICAL' segment in   | System drills down and fetches the individual
+     | the severity pie chart.                    | report records with severity = CRITICAL,
+     |                                            | displaying them in a detail table below
+     |                                            | the charts.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant RC as ReportingController
+    participant RS as ReportingService
+    participant DB as SQL Server
+
+    Admin->>UI: Navigate to MIS Dashboard
+    UI->>RC: GET /api/reports/statistics?period=MONTH + JWT
+    RC->>RC: @PreAuthorize("ADMIN","OPERATOR") validate
+    RC->>RS: getIncidentStatistics(period)
+    RS->>DB: SELECT disaster_type, COUNT(*) FROM vw_ActiveEmergencies GROUP BY disaster_type
+    DB-->>RS: Type distribution data
+    RS->>DB: SELECT severity_level, COUNT(*) FROM EmergencyReports WHERE reported_at >= ? GROUP BY severity_level
+    DB-->>RS: Severity distribution data
+    RS->>DB: SELECT location, COUNT(*) FROM EmergencyReports GROUP BY location ORDER BY COUNT(*) DESC
+    DB-->>RS: Location heatmap data
+    RS->>RS: assembleStatistics(typeData, severityData, locationData)
+    RS-->>RC: Statistics object
+    RC-->>UI: 200 OK {statistics}
+    UI->>UI: Render bar chart, pie chart, heatmap
+    UI-->>Admin: Display incident statistics dashboard
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-26: View Resource Utilization Report
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Warehouse Manager navigates to the         | System sends a GET /api/resources/report
+     | Resource Reports section.                  | request to the ReportingController.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | —                                          | System queries the ResourceAllocations table
+     |                                            | for all records with status = DISPATCHED,
+     |                                            | grouping by resource_type and computing
+     |                                            | SUM(quantity_dispatched) and
+     |                                            | SUM(quantity_consumed).
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System separately queries the
+     |                                            | vw_LowStockResources view to retrieve all
+     |                                            | currently low-stock items.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System calculates surplus (dispatched minus
+     |                                            | consumed) for each resource type to identify
+     |                                            | waste.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System assembles the full utilization report
+     |                                            | and returns it to the frontend.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System renders a utilization chart (dispatched
+     |                                            | vs consumed per resource type), a
+     |                                            | surplus/waste summary table, and a low-stock
+     |                                            | alerts panel.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | Manager filters by a specific warehouse.   | System re-queries with WHERE warehouse_id = ?
+     |                                            | and refreshes all panels to show data for
+     |                                            | that warehouse only.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Manager as Warehouse Manager
+    participant UI as React Frontend
+    participant RC as ReportingController
+    participant RS as ReportingService
+    participant DB as SQL Server
+
+    Manager->>UI: Navigate to Resource Reports
+    UI->>RC: GET /api/resources/report?warehouse=ALL + JWT
+    RC->>RC: @PreAuthorize("WAREHOUSE_MANAGER","ADMIN") validate
+    RC->>RS: getResourceUtilizationReport(warehouseId)
+    RS->>DB: SELECT resource_type, SUM(quantity_dispatched) AS dispatched, SUM(quantity_consumed) AS consumed FROM ResourceAllocations WHERE status=DISPATCHED GROUP BY resource_type
+    DB-->>RS: Dispatch/consumption rows
+    RS->>DB: SELECT * FROM vw_LowStockResources
+    DB-->>RS: Low stock items
+    RS->>RS: computeSurplusWaste(dispatched, consumed)
+    RS->>RS: mergeWithLowStockAlerts(utilizationData, lowStock)
+    RS-->>RC: Utilization report
+    RC-->>UI: 200 OK {utilizationReport}
+    UI->>UI: Render utilization charts and low stock table
+    UI-->>Manager: Display resource utilization dashboard
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-27: View Response Time Analytics
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Administrator navigates to the Response    | System sends a GET /api/analytics/response-
+     | Time Analytics section.                    | time request to the ReportingController.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | —                                          | System executes a JOIN query between
+     |                                            | EmergencyReports and TeamAssignments,
+     |                                            | computing two durations per incident:
+     |                                            | time-to-assign (reported_at to assigned_at)
+     |                                            | and total response time (reported_at to
+     |                                            | completed_at).
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System uses the composite index on
+     |                                            | (status, assigned_at) in TeamAssignments
+     |                                            | to speed up the query.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System calculates averages, minimum, and
+     |                                            | maximum values for both metrics across all
+     |                                            | resolved incidents.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System identifies the top 5 incidents with
+     |                                            | the longest response times as bottlenecks.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System returns the analytics data to the
+     |                                            | frontend and renders a line chart (response
+     |                                            | time trend over time) and a summary
+     |                                            | statistics table.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | Admin filters by team type (e.g.,          | System re-runs the analysis with WHERE
+     | MEDICAL).                                  | team_type = 'MEDICAL' and refreshes all
+     |                                            | charts with the filtered data.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant RC as ReportingController
+    participant RS as ReportingService
+    participant DB as SQL Server
+
+    Admin->>UI: Navigate to Response Time Analytics
+    UI->>RC: GET /api/analytics/response-time?type=ALL + JWT
+    RC->>RC: @PreAuthorize("ADMIN") validate
+    RC->>RS: getResponseTimeAnalytics(filterParams)
+    RS->>DB: SELECT er.report_id, DATEDIFF(minute, er.reported_at, ta.assigned_at) AS timeToAssign, DATEDIFF(minute, er.reported_at, ta.completed_at) AS totalResponseTime FROM EmergencyReports er JOIN TeamAssignments ta ON er.report_id = ta.report_id WHERE ta.completed_at IS NOT NULL
+    DB-->>RS: Response time rows
+    RS->>RS: computeAverages(responseTimeData)
+    RS->>RS: identifyBottlenecks(responseTimeData)
+    RS-->>RC: Analytics object {avgAssignTime, avgResolveTime, bottlenecks}
+    RC-->>UI: 200 OK {analytics}
+    UI->>UI: Render line chart and summary stats table
+    UI-->>Admin: Display response time analytics
+
+----------------------------------------------------------------

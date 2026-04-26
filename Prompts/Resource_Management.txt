@@ -1,0 +1,406 @@
+================================================================
+SMART DISASTER RESPONSE MIS
+Module: Resource Management
+Use Cases: UC-10, UC-11, UC-12, UC-13, UC-14
+================================================================
+Each use case contains:
+  PART A — Main Success Scenario (Actor Interaction | System Response)
+  PART B — Sequence Diagram (Mermaid — paste at https://mermaid.live)
+================================================================
+
+
+────────────────────────────────────────────────────────────────
+UC-10: View Warehouse Inventory
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Warehouse Manager navigates to the         | System sends a GET /api/resources request to
+     | Inventory Dashboard from the sidebar.      | the ResourceController.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | —                                          | System queries the Resources table joined with
+     |                                            | Warehouses, using the index on resource_type
+     |                                            | for fast retrieval.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System separately queries the
+     |                                            | vw_LowStockResources view to retrieve all
+     |                                            | items where quantity <= threshold_level.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System merges the full inventory data with
+     |                                            | the low-stock alert flags.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System renders the inventory table on screen.
+     |                                            | Items at or below their threshold level are
+     |                                            | highlighted in red with a warning icon.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | Manager selects a specific warehouse from  | System re-queries: WHERE warehouse_id = ? and
+     | the warehouse filter dropdown.             | refreshes the table to show only that
+     |                                            | warehouse's stock.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | Manager selects 'MEDICINE' from the        | System further filters: AND resource_type =
+     | Resource Type filter.                      | 'MEDICINE' and returns only medicine records
+     |                                            | for that warehouse.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Manager as Warehouse Manager
+    participant UI as React Frontend
+    participant RC as ResourceController
+    participant RS as ResourceService
+    participant RR as ResourceRepository
+    participant DB as SQL Server
+
+    Manager->>UI: Navigate to Inventory Dashboard
+    UI->>RC: GET /api/resources?warehouse=1 + JWT
+    RC->>RC: @PreAuthorize("WAREHOUSE_MANAGER") validate
+    RC->>RS: getInventory(warehouseId)
+    RS->>RR: findByWarehouse(warehouseId)
+    RR->>DB: SELECT FROM Resources JOIN Warehouses
+    Note over RR,DB: uses idx_resource_type index
+    DB-->>RR: Resource rows
+    RR-->>RS: List of Resource objects
+    RS->>DB: SELECT FROM vw_LowStockResources WHERE warehouse=?
+    DB-->>RS: Low stock items
+    RS->>RS: mergeLowStockAlerts(resources, lowStockItems)
+    RS-->>RC: Inventory with alert flags
+    RC-->>UI: 200 OK [inventoryList]
+    UI->>UI: Render table; highlight low stock in red
+    UI-->>Manager: Display inventory with alerts
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-11: Request Resource Allocation
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Emergency Operator opens an active         | System displays a resource request form with
+     | emergency report and clicks 'Request       | dropdowns for resource type, warehouse
+     | Resources'.                                | selection, and a quantity input field.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Operator selects the resource type         | System retrieves and displays the current
+     | (e.g., MEDICINE) and the source warehouse. | available quantity for that resource in
+     |                                            | that warehouse.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | Operator enters the required quantity and  | System validates that the requested quantity
+     | clicks 'Submit Request'.                   | does not exceed the currently available stock.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System inserts a new record into the
+     |                                            | ResourceAllocations table with status =
+     |                                            | PENDING, recording the resource ID, report ID,
+     |                                            | requested quantity, and the operator's user ID
+     |                                            | as requested_by.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System creates an ApprovalRequest record of
+     |                                            | type RESOURCE_DISPATCH with status = PENDING,
+     |                                            | directed to the Warehouse Manager role.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System writes a REQUEST_ALLOCATION entry into
+     |                                            | the AuditLog with the operator's user ID and
+     |                                            | timestamp.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System notifies the Warehouse Manager that a
+     |                                            | new resource request is awaiting their review.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System displays a confirmation to the
+     |                                            | operator: 'Resource request submitted —
+     |                                            | pending Warehouse Manager approval.'
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Operator
+    participant UI as React Frontend
+    participant RC as ResourceController
+    participant RS as ResourceService
+    participant RR as ResourceRepository
+    participant AR as ApprovalRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Operator->>UI: Select report, choose resource type & quantity
+    UI->>RC: POST /api/resources/allocate {resourceId, reportId, qty} + JWT
+    RC->>RC: @PreAuthorize validate JWT & role
+    RC->>RS: requestAllocation(resourceId, reportId, qty, userId)
+    RS->>RR: findById(resourceId)
+    RR->>DB: SELECT quantity FROM Resources WHERE resource_id=?
+    DB-->>RR: Current quantity
+    RR-->>RS: Resource object
+    RS->>RS: validate(requestedQty <= availableQty)
+    RS->>DB: INSERT INTO ResourceAllocations (status=PENDING, requestedBy=userId)
+    DB-->>RS: allocation_id
+    RS->>AR: createApprovalRequest(RESOURCE_DISPATCH, allocationId, userId)
+    AR->>DB: INSERT INTO ApprovalRequests (status=PENDING)
+    DB-->>AR: request_id
+    RS->>AL: log(userId, "REQUEST_ALLOCATION", "ResourceAllocations", allocId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    RS-->>RC: Allocation request created
+    RC-->>UI: 201 Created {allocationId, status: PENDING}
+    UI-->>Operator: Resource request submitted, pending approval
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-12: Approve or Reject Resource Allocation
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Warehouse Manager navigates to the         | System displays all ApprovalRequests of type
+     | Approvals panel and sees the list of       | RESOURCE_DISPATCH with status = PENDING,
+     | pending resource requests.                 | showing request details (resource, quantity,
+     |                                            | linked incident).
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Manager clicks on a request to view its    | System retrieves and displays the full
+     | full details.                              | allocation details including the requesting
+     |                                            | operator's name, the disaster report it is
+     |                                            | linked to, and the requested quantity.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | Manager verifies the details and clicks    | System re-checks current stock in real time
+     | the 'Approve' button.                      | to ensure the requested quantity is still
+     |                                            | available.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System updates the ApprovalRequests record:
+     |                                            | status = APPROVED, reviewed_by = manager's
+     |                                            | user ID, reviewed_at = NOW().
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System updates the ResourceAllocations record:
+     |                                            | status = APPROVED, approved_by = manager's
+     |                                            | user ID.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System writes an APPROVE_ALLOCATION entry into
+     |                                            | the AuditLog with the manager's ID and
+     |                                            | timestamp.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System sends a notification to the requesting
+     |                                            | operator that their resource request has been
+     |                                            | approved.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System moves the allocation into the dispatch
+     |                                            | queue, making it visible for the manager to
+     |                                            | physically dispatch.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Manager as Warehouse Manager
+    participant UI as React Frontend
+    participant RC as ResourceController
+    participant RS as ResourceService
+    participant AR as ApprovalRepository
+    participant RR as ResourceRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Manager->>UI: Open Approvals panel, click Approve on request
+    UI->>RC: PUT /api/approvals/{id}/approve {remarks} + JWT
+    RC->>RC: @PreAuthorize("WAREHOUSE_MANAGER") validate
+    RC->>RS: approveAllocation(approvalId, managerId, remarks)
+    RS->>AR: findById(approvalId)
+    AR->>DB: SELECT FROM ApprovalRequests WHERE request_id=?
+    DB-->>AR: Approval request record
+    AR-->>RS: ApprovalRequest object
+    RS->>RR: checkCurrentStock(resourceId)
+    RR->>DB: SELECT quantity FROM Resources WHERE resource_id=?
+    DB-->>RR: Current stock
+    RR-->>RS: Quantity
+    RS->>RS: validate(requestedQty <= currentStock)
+    RS->>DB: UPDATE ApprovalRequests SET status=APPROVED, reviewedBy=?, reviewedAt=NOW()
+    RS->>DB: UPDATE ResourceAllocations SET status=APPROVED, approvedBy=?
+    DB-->>RS: OK
+    RS->>AL: log(managerId, "APPROVE_ALLOCATION", "ApprovalRequests", approvalId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    RS-->>RC: Approval confirmed
+    RC-->>UI: 200 OK {status: APPROVED}
+    UI-->>Manager: Allocation approved
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-13: Dispatch Resources
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Warehouse Manager opens the Dispatch Queue | System displays the allocation details:
+     | and selects an approved allocation ready   | resource type, quantity approved, destination
+     | to be sent out.                            | incident, and requester.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Manager physically prepares the resources  | System sends a PUT /api/resources/dispatch/
+     | in the warehouse and clicks 'Mark as       | {allocationId} request to the
+     | Dispatched'.                               | ResourceController.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System opens a database transaction
+     |                                            | (BEGIN TRANSACTION) to ensure atomicity.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System locks the ResourceAllocations row for
+     |                                            | the current allocation to prevent concurrent
+     |                                            | dispatch conflicts.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System updates ResourceAllocations:
+     |                                            | SET status = 'DISPATCHED'.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | The database trigger
+     |                                            | trg_UpdateResourceAfterAllocation fires and
+     |                                            | executes: UPDATE Resources SET quantity =
+     |                                            | quantity - quantity_dispatched WHERE
+     |                                            | resource_id = ?.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | The trigger verifies the resulting quantity is
+     |                                            | not negative. If it would go below zero, the
+     |                                            | transaction is rolled back automatically.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | The trigger checks if the new quantity is at
+     |                                            | or below the threshold_level. If so, a
+     |                                            | low-stock alert is generated for the
+     |                                            | warehouse manager.
+-----|--------------------------------------------|-------------------------------------------------
+  9  | —                                          | System commits the transaction
+     |                                            | (COMMIT TRANSACTION). All changes are
+     |                                            | permanently saved.
+-----|--------------------------------------------|-------------------------------------------------
+ 10  | —                                          | System writes a DISPATCH_RESOURCE entry into
+     |                                            | the AuditLog, recording the manager's ID,
+     |                                            | allocation ID, and timestamp.
+-----|--------------------------------------------|-------------------------------------------------
+ 11  | —                                          | System displays: 'Resources dispatched
+     |                                            | successfully. New inventory: [updated qty].'
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Manager as Warehouse Manager
+    participant UI as React Frontend
+    participant RC as ResourceController
+    participant RS as ResourceService
+    participant DB as SQL Server
+    participant TRG as DB Trigger
+    participant AL as AuditLog
+
+    Manager->>UI: Click Dispatch on approved allocation
+    UI->>RC: PUT /api/resources/dispatch/{allocationId} + JWT
+    RC->>RC: @PreAuthorize("WAREHOUSE_MANAGER") validate
+    RC->>RS: dispatchResources(allocationId, managerId)
+    RS->>DB: BEGIN TRANSACTION
+    RS->>DB: SELECT status FROM ResourceAllocations WHERE id=? (lock row)
+    DB-->>RS: status = APPROVED
+    RS->>DB: UPDATE ResourceAllocations SET status=DISPATCHED
+    DB->>TRG: trg_UpdateResourceAfterAllocation fires
+    TRG->>DB: UPDATE Resources SET quantity = quantity - dispatched_qty
+    TRG->>DB: CHECK: IF quantity < 0 → ROLLBACK
+    DB-->>TRG: quantity valid, OK
+    TRG->>DB: CHECK: IF quantity <= threshold → fire low stock alert
+    DB-->>TRG: OK
+    DB-->>RS: Trigger completed
+    RS->>AL: log(managerId, "DISPATCH_RESOURCE", "ResourceAllocations", allocId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    RS->>DB: COMMIT TRANSACTION
+    DB-->>RS: Transaction committed
+    RS-->>RC: Dispatch successful
+    RC-->>UI: 200 OK {status: DISPATCHED, newQty}
+    UI-->>Manager: Resources dispatched, inventory updated
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-14: Restock Resources
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Warehouse Manager navigates to the         | System displays the resource detail view
+     | Inventory panel and selects a resource     | showing the current quantity, threshold level,
+     | that needs replenishment.                  | and warehouse.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Manager clicks the 'Restock' button and    | System captures the restock quantity and
+     | enters the quantity of new stock being     | validates it is a positive integer greater
+     | added.                                     | than zero.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | Manager clicks 'Confirm Restock'.          | System opens a database transaction.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System executes: UPDATE Resources SET
+     |                                            | quantity = quantity + ? WHERE resource_id = ?.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System inserts a new record into the
+     |                                            | Transactions table with type = PROCUREMENT,
+     |                                            | recording the resource ID, restocked
+     |                                            | quantity, and the manager's user ID.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System commits the transaction.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System writes a RESTOCK entry into the
+     |                                            | AuditLog with manager ID and timestamp.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System refreshes the inventory view and
+     |                                            | displays the updated stock quantity. If the
+     |                                            | resource was previously flagged as low stock,
+     |                                            | the alert is cleared.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Manager as Warehouse Manager
+    participant UI as React Frontend
+    participant RC as ResourceController
+    participant RS as ResourceService
+    participant RR as ResourceRepository
+    participant TR as TransactionRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Manager->>UI: Select resource, enter restock quantity, click Restock
+    UI->>RC: POST /api/resources/{id}/restock {quantity} + JWT
+    RC->>RC: @PreAuthorize("WAREHOUSE_MANAGER") validate
+    RC->>RS: restockResource(resourceId, qty, managerId)
+    RS->>RS: validate(qty > 0)
+    RS->>DB: BEGIN TRANSACTION
+    RS->>RR: incrementQuantity(resourceId, qty)
+    RR->>DB: UPDATE Resources SET quantity = quantity + ? WHERE resource_id=?
+    DB-->>RR: Rows updated
+    RS->>TR: recordProcurement(resourceId, qty, managerId)
+    TR->>DB: INSERT INTO Transactions (type=PROCUREMENT, amount=?)
+    DB-->>TR: transaction_id
+    RS->>AL: log(managerId, "RESTOCK", "Resources", resourceId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    RS->>DB: COMMIT TRANSACTION
+    DB-->>RS: Committed
+    RS-->>RC: Restock complete
+    RC-->>UI: 200 OK {resourceId, newQty}
+    UI-->>Manager: Inventory restocked successfully
+
+----------------------------------------------------------------

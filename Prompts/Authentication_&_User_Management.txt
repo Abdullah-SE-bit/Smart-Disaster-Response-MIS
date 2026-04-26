@@ -1,0 +1,233 @@
+================================================================
+SMART DISASTER RESPONSE MIS
+Module: Authentication & User Management
+Use Cases: UC-01, UC-02, UC-03
+================================================================
+Each use case contains:
+  PART A — Main Success Scenario (Actor Interaction | System Response)
+  PART B — Sequence Diagram (Mermaid — paste at https://mermaid.live)
+================================================================
+
+
+────────────────────────────────────────────────────────────────
+UC-01: User Login
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | User opens the application and navigates   | System displays the login form with fields for
+     | to the Login page.                         | username and password.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | User types their registered username       | System accepts the input and moves focus to
+     | into the username field.                   | the password field.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | User types their password into the         | System masks the password characters as they
+     | password field.                            | are typed.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | User clicks the 'Login' button to submit   | System sends the credentials to the
+     | their credentials.                         | AuthController via POST /api/auth/login.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System looks up the username in the Users
+     |                                            | table to find the matching account.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System runs the submitted password through the
+     |                                            | BCrypt verification function and compares it
+     |                                            | against the stored password hash.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System confirms the account is active
+     |                                            | (is_active = true).
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System generates a signed JWT token containing
+     |                                            | the user's ID and role, with an expiry of
+     |                                            | 8 hours.
+-----|--------------------------------------------|-------------------------------------------------
+  9  | —                                          | System writes a LOGIN_SUCCESS entry into the
+     |                                            | AuditLog table, recording the user ID and
+     |                                            | timestamp.
+-----|--------------------------------------------|-------------------------------------------------
+ 10  | —                                          | System returns the JWT token, the user's role,
+     |                                            | and their full name to the frontend.
+-----|--------------------------------------------|-------------------------------------------------
+ 11  | —                                          | System stores the JWT token in the browser's
+     |                                            | localStorage and reads the role from the token.
+-----|--------------------------------------------|-------------------------------------------------
+ 12  | —                                          | System redirects the user to the dashboard
+     |                                            | specific to their assigned role (e.g.,
+     |                                            | Warehouse Manager sees inventory; Finance
+     |                                            | Officer sees financial panel).
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor User
+    participant UI as React Frontend
+    participant AC as AuthController
+    participant AS as AuthService
+    participant UR as UserRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    User->>UI: Enter username & password
+    UI->>AC: POST /api/auth/login {username, password}
+    AC->>AS: authenticate(username, password)
+    AS->>UR: findByUsername(username)
+    UR->>DB: SELECT * FROM Users WHERE username = ?
+    DB-->>UR: User record
+    UR-->>AS: User object
+    AS->>AS: BCrypt.verify(password, passwordHash)
+    AS->>AS: generateJWT(userId, role)
+    AS->>AL: log(userId, "LOGIN_SUCCESS", "Users", userId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    AS-->>AC: JWT token + role
+    AC-->>UI: 200 OK {token, role, fullName}
+    UI->>UI: Store JWT in localStorage
+    UI-->>User: Redirect to role-specific dashboard
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-02: User Logout
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | User clicks the 'Logout' button visible    | System captures the logout request along with
+     | in the top navigation bar.                 | the user's current JWT token.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | —                                          | System sends a POST /api/auth/logout request
+     |                                            | to the AuthController, passing the token.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | —                                          | System extracts the user ID from the token's
+     |                                            | claims.
+-----|--------------------------------------------|-------------------------------------------------
+  4  | —                                          | System adds the token to the server-side token
+     |                                            | blacklist table so it cannot be reused, even
+     |                                            | before its natural expiry time.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System writes a LOGOUT entry into the AuditLog
+     |                                            | table, recording the user ID and the exact
+     |                                            | timestamp of logout.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System sends a 200 OK response back to the
+     |                                            | frontend.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System clears all session data from the
+     |                                            | browser's localStorage, including the JWT
+     |                                            | token and role information.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System redirects the user back to the Login
+     |                                            | page.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor User
+    participant UI as React Frontend
+    participant AC as AuthController
+    participant AS as AuthService
+    participant TBL as TokenBlacklist
+    participant AL as AuditLog
+    participant DB as SQL Server
+
+    User->>UI: Click Logout button
+    UI->>AC: POST /api/auth/logout {JWT token}
+    AC->>AS: logout(token)
+    AS->>AS: extractUserId(token)
+    AS->>TBL: blacklistToken(token)
+    TBL->>DB: INSERT INTO TokenBlacklist
+    DB-->>TBL: OK
+    AS->>AL: log(userId, "LOGOUT", "Users", userId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    AS-->>AC: Success
+    AC-->>UI: 200 OK
+    UI->>UI: Clear localStorage (JWT, role)
+    UI-->>User: Redirect to Login page
+
+----------------------------------------------------------------
+
+
+────────────────────────────────────────────────────────────────
+UC-03: Manage User Accounts
+────────────────────────────────────────────────────────────────
+
+PART A — MAIN SUCCESS SCENARIO
+----------------------------------------------------------------
+STEP | ACTOR INTERACTION                          | SYSTEM RESPONSE
+-----|--------------------------------------------|-------------------------------------------------
+  1  | Administrator navigates to the User        | System displays a table of all registered user
+     | Management panel in the Admin dashboard.   | accounts with their roles, status, and
+     |                                            | creation dates.
+-----|--------------------------------------------|-------------------------------------------------
+  2  | Administrator clicks the 'Create New       | System displays a user creation form with
+     | User' button.                              | fields for full name, email, username, and
+     |                                            | role selection.
+-----|--------------------------------------------|-------------------------------------------------
+  3  | Administrator fills in all required fields | System validates that all fields are filled
+     | and selects a role from the dropdown       | and that the username is not already taken.
+     | (e.g., Field Officer).                     |
+-----|--------------------------------------------|-------------------------------------------------
+  4  | Administrator clicks 'Save' to create      | System hashes a system-generated temporary
+     | the account.                               | password using BCrypt with cost factor 12.
+-----|--------------------------------------------|-------------------------------------------------
+  5  | —                                          | System inserts the new user record into the
+     |                                            | Users table with is_active = true and the
+     |                                            | hashed password.
+-----|--------------------------------------------|-------------------------------------------------
+  6  | —                                          | System records a CREATE_USER action in the
+     |                                            | AuditLog, capturing the admin's ID, the new
+     |                                            | user's ID, and the timestamp.
+-----|--------------------------------------------|-------------------------------------------------
+  7  | —                                          | System sends a welcome email to the new user's
+     |                                            | email address containing their username and
+     |                                            | temporary password.
+-----|--------------------------------------------|-------------------------------------------------
+  8  | —                                          | System displays a confirmation message:
+     |                                            | 'User account created successfully' along
+     |                                            | with the new user's ID.
+----------------------------------------------------------------
+
+
+PART B — SEQUENCE DIAGRAM (Mermaid)
+----------------------------------------------------------------
+
+sequenceDiagram
+    actor Admin
+    participant UI as React Frontend
+    participant UC as UserController
+    participant US as UserService
+    participant UR as UserRepository
+    participant DB as SQL Server
+    participant AL as AuditLog
+
+    Admin->>UI: Fill new user form (name, email, role)
+    UI->>UC: POST /api/admin/users {userData} + JWT
+    UC->>UC: @PreAuthorize("ADMIN") — validate JWT
+    UC->>US: createUser(userData)
+    US->>US: validateUniqueUsername(username)
+    US->>US: BCrypt.hash(temporaryPassword)
+    US->>UR: save(newUser)
+    UR->>DB: INSERT INTO Users
+    DB-->>UR: user_id generated
+    UR-->>US: Saved User object
+    US->>AL: log(adminId, "CREATE_USER", "Users", newUserId)
+    AL->>DB: INSERT INTO AuditLog
+    DB-->>AL: OK
+    US->>US: sendTempPasswordEmail(email)
+    US-->>UC: New user created
+    UC-->>UI: 201 Created {userId, username}
+    UI-->>Admin: "User created successfully"
+
+----------------------------------------------------------------
