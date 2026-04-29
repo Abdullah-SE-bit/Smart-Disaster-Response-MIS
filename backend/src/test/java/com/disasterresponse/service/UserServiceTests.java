@@ -15,8 +15,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,24 +40,15 @@ class UserServiceTests {
     private UserService userService;
 
     @Test
-    void createUserExposesTemporaryPasswordWhenEmailIsNotDelivered() {
+    void createUserReturnsMetadataWhenEmailIsDelivered() {
         CreateUserRequest request = buildCreateUserRequest("TempPass9!");
         stubUserCreationPersistence("TempPass9!");
-        when(notificationService.notifyTemporaryPassword(
-                eq("jane@drdb.local"),
-                eq("jane"),
-                eq("TempPass9!")))
-                .thenReturn(new NotificationDispatchResult(
-                        false,
-                        "Welcome email was not sent because SMTP is not configured. Share the temporary password with the user securely."
-                ));
 
         CreateUserResponse response = userService.createUser(request, 7L);
 
         assertThat(response.getUserId()).isEqualTo(42L);
-        assertThat(response.isWelcomeEmailSent()).isFalse();
-        assertThat(response.getTemporaryPassword()).isEqualTo("TempPass9!");
-        assertThat(response.getOnboardingMessage()).contains("not sent");
+        assertThat(response.isWelcomeEmailSent()).isTrue();
+        assertThat(response.getOnboardingMessage()).contains("welcome email");
 
         ArgumentCaptor<User> savedUser = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(savedUser.capture());
@@ -65,20 +57,16 @@ class UserServiceTests {
     }
 
     @Test
-    void createUserOmitsTemporaryPasswordWhenEmailIsDelivered() {
+    void createUserFailsWhenEmailDeliveryFails() {
         CreateUserRequest request = buildCreateUserRequest("TempPass9!");
         stubUserCreationPersistence("TempPass9!");
-        when(notificationService.notifyTemporaryPassword(
-                eq("jane@drdb.local"),
-                eq("jane"),
-                eq("TempPass9!")))
-                .thenReturn(new NotificationDispatchResult(true, "A welcome email has been sent to the user."));
+        doThrow(new IllegalStateException("Email delivery is not configured."))
+                .when(notificationService)
+                .notifyTemporaryPassword("jane@drdb.local", "jane", "TempPass9!");
 
-        CreateUserResponse response = userService.createUser(request, 7L);
-
-        assertThat(response.isWelcomeEmailSent()).isTrue();
-        assertThat(response.getTemporaryPassword()).isNull();
-        assertThat(response.getOnboardingMessage()).contains("welcome email");
+        assertThatThrownBy(() -> userService.createUser(request, 7L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Email delivery");
     }
 
     private CreateUserRequest buildCreateUserRequest(String temporaryPassword) {

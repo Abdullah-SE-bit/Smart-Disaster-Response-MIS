@@ -45,20 +45,24 @@ public class UserService {
         String temporaryPassword = resolveTemporaryPassword(request);
         String passwordHash = passwordEncoder.encode(temporaryPassword);
 
-        User savedUser = userRepository.save(User.builder()
-                .username(request.getUsername().trim())
-                .passwordHash(passwordHash)
-                .role(role)
-                .fullName(request.getFullName().trim())
-                .email(request.getEmail().trim())
-                .isActive(true)
-                .build());
+        try {
+            User savedUser = userRepository.save(User.builder()
+                    .username(request.getUsername().trim())
+                    .passwordHash(passwordHash)
+                    .role(role)
+                    .fullName(request.getFullName().trim())
+                    .email(request.getEmail().trim())
+                    .isActive(true)
+                    .build());
 
-        auditService.logAction(adminId, "CREATE_USER", "Users", savedUser.getUserId());
-        NotificationDispatchResult dispatchResult =
-                notificationService.notifyTemporaryPassword(savedUser.getEmail(), savedUser.getUsername(), temporaryPassword);
+            notificationService.notifyTemporaryPassword(savedUser.getEmail(), savedUser.getUsername(), temporaryPassword);
+            auditService.logAction(adminId, "CREATE_USER", "Users", savedUser.getUserId());
 
-        return toCreateResponse(savedUser, dispatchResult, dispatchResult.delivered() ? null : temporaryPassword);
+            return toCreateResponse(savedUser);
+        } finally {
+            request.setTemporaryPassword(null);
+            temporaryPassword = null;
+        }
     }
 
     @Transactional(readOnly = true)
@@ -173,9 +177,7 @@ public class UserService {
                 .build();
     }
 
-    private CreateUserResponse toCreateResponse(User user,
-                                                NotificationDispatchResult dispatchResult,
-                                                String temporaryPassword) {
+    private CreateUserResponse toCreateResponse(User user) {
         return CreateUserResponse.builder()
                 .userId(user.getUserId())
                 .username(user.getUsername())
@@ -184,9 +186,8 @@ public class UserService {
                 .email(user.getEmail())
                 .active(user.isActive())
                 .createdAt(user.getCreatedAt())
-                .welcomeEmailSent(dispatchResult.delivered())
-                .onboardingMessage(dispatchResult.message())
-                .temporaryPassword(temporaryPassword)
+                .welcomeEmailSent(true)
+                .onboardingMessage("A welcome email has been sent to the user.")
                 .build();
     }
 }

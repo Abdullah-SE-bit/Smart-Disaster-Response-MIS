@@ -59,7 +59,24 @@ server.port=8081
 
 `local.properties` is also gitignored.
 
-## 4. Run The Backend
+## 4. Start Local SMTP
+
+Before creating users, start the local SMTP capture service in a separate terminal:
+
+```powershell
+cd tools/dev-mail
+npm install
+npm start
+```
+
+That starts:
+
+- SMTP listener: `localhost:1025`
+- Inbox UI: `http://localhost:1080`
+
+The default `local.properties` example is already configured to use that SMTP server.
+
+## 5. Run The Backend
 
 From the project root:
 
@@ -78,7 +95,7 @@ After startup, the backend will be available at:
 - `http://localhost:8080` by default
 - or whatever port you set in `local.properties`
 
-## 5. Run The React App
+## 6. Run The React App
 
 Open a second terminal and go to the frontend folder:
 
@@ -104,7 +121,7 @@ The React app will open at:
 http://localhost:3000
 ```
 
-## 6. If Backend Is Not On Port 8080
+## 7. If Backend Is Not On Port 8080
 
 React normally proxies API requests to `http://localhost:8080`.
 
@@ -128,7 +145,7 @@ REACT_APP_API_BASE_URL=http://localhost:8081/api
 
 Then restart the React dev server.
 
-## 7. First Login
+## 8. First Login
 
 The backend bootstraps an admin account on first run using values from:
 

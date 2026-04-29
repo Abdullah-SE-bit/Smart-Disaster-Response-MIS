@@ -21,7 +21,7 @@ public class SecurityContextHelper {
      */
     public Long getCurrentUserId() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated()) {
+        if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof Long)) {
             throw new IllegalStateException("No authenticated user in SecurityContext");
         }
         return (Long) auth.getPrincipal();

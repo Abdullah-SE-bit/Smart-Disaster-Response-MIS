@@ -1,0 +1,12 @@
+{
+  "name": "drdb-dev-mail",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local SMTP capture service for Smart Disaster Response MIS",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "smtp-server": "^3.15.0"
+  }
+}

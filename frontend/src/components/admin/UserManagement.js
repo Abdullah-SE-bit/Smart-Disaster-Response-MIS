@@ -79,10 +79,6 @@ function UserManagement() {
           response.data.onboardingMessage
         ];
 
-        if (response.data.temporaryPassword) {
-          successParts.push(`Temporary password: ${response.data.temporaryPassword}`);
-        }
-
         setSuccess(successParts.filter(Boolean).join(' '));
       }
 
@@ -226,8 +222,7 @@ function UserManagement() {
               />
               <div style={{ marginTop: 8, color: '#64748b', fontSize: 13, lineHeight: 1.5 }}>
                 If provided, it must be at least 8 characters long and include a number. If left blank, the backend
-                generates one. When SMTP is unavailable, the generated password is returned here once so you can share
-                it securely with the user.
+                generates one and sends it through the configured SMTP mailbox.
               </div>
             </label>
           )}

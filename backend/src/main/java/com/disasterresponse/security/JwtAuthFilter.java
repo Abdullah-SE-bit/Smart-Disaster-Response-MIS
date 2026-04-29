@@ -3,6 +3,7 @@ package com.disasterresponse.security;
 import com.disasterresponse.model.User;
 import com.disasterresponse.repository.TokenBlacklistRepository;
 import com.disasterresponse.repository.UserRepository;
+import com.disasterresponse.service.SecurityAuditService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,6 +40,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtTokenProvider jwtTokenProvider;
     private final TokenBlacklistRepository tokenBlacklistRepository;
     private final UserRepository userRepository;
+    private final SecurityAuditService securityAuditService;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -59,9 +61,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().setAuthentication(auth);
             } else {
                 SecurityContextHolder.clearContext();
+                securityAuditService.logTokenRejected(request.getRequestURI());
             }
         } else if (StringUtils.hasText(token)) {
             SecurityContextHolder.clearContext();
+            securityAuditService.logTokenRejected(request.getRequestURI());
         }
 
         filterChain.doFilter(request, response);

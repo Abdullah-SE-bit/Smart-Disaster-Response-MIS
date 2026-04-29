@@ -39,7 +39,7 @@ public class AuditService {
     public Page<AuditLog> getAuditLogs(Long userId, String action,
                                         LocalDateTime from, LocalDateTime to,
                                         Pageable pageable) {
-        // TODO: call auditLogRepository.findByFilters(...)
-        throw new UnsupportedOperationException("getAuditLogs() not yet implemented");
+        String normalizedAction = (action == null || action.isBlank()) ? null : action.trim();
+        return auditLogRepository.findByFilters(userId, normalizedAction, from, to, pageable);
     }
 }

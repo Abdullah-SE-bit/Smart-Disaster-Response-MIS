@@ -24,5 +24,4 @@ public class CreateUserResponse {
     private LocalDateTime createdAt;
     private boolean welcomeEmailSent;
     private String onboardingMessage;
-    private String temporaryPassword;
 }

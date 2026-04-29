@@ -25,18 +25,26 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final TokenBlacklistRepository tokenBlacklistRepository;
     private final AuditService auditService;
+    private final SecurityAuditService securityAuditService;
 
     @Transactional(readOnly = true)
     public AuthResponse authenticate(LoginRequest request) {
         String username = request.getUsername().trim();
         User user = userRepository.findByUsernameIgnoreCase(username)
-                .orElseThrow(() -> new AuthenticationException("Invalid username or password"));
+                .orElse(null);
+
+        if (user == null) {
+            securityAuditService.logLoginFailure(null);
+            throw new AuthenticationException("Invalid username or password");
+        }
 
         if (!user.isActive()) {
+            securityAuditService.logInactiveAccountAttempt(user.getUserId());
             throw new AuthenticationException("This account has been deactivated");
         }
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            securityAuditService.logLoginFailure(user.getUserId());
             throw new AuthenticationException("Invalid username or password");
         }
 

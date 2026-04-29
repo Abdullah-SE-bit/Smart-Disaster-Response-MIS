@@ -1,4 +1,5 @@
 import React from 'react';
+import AuditLogViewer from '../components/admin/AuditLogViewer';
 import UserManagement from '../components/admin/UserManagement';
 import Navbar from '../components/common/Navbar';
 
@@ -27,7 +28,10 @@ function AdminDashboard() {
           </p>
         </section>
 
-        <UserManagement />
+        <div style={{ display: 'grid', gap: 24 }}>
+          <UserManagement />
+          <AuditLogViewer />
+        </div>
       </main>
     </div>
   );
