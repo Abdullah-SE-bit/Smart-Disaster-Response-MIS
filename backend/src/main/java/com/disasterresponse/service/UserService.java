@@ -2,6 +2,7 @@ package com.disasterresponse.service;
 
 import com.disasterresponse.dto.request.CreateUserRequest;
 import com.disasterresponse.dto.request.UpdateUserRequest;
+import com.disasterresponse.dto.response.CreateUserResponse;
 import com.disasterresponse.dto.response.UserResponse;
 import com.disasterresponse.exception.DuplicateUserException;
 import com.disasterresponse.exception.ResourceNotFoundException;
@@ -36,7 +37,7 @@ public class UserService {
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Transactional
-    public UserResponse createUser(CreateUserRequest request, Long adminId) {
+    public CreateUserResponse createUser(CreateUserRequest request, Long adminId) {
         validateUniqueUsername(request.getUsername());
         validateUniqueEmail(request.getEmail());
 
@@ -44,23 +45,20 @@ public class UserService {
         String temporaryPassword = resolveTemporaryPassword(request);
         String passwordHash = passwordEncoder.encode(temporaryPassword);
 
-        try {
-            User savedUser = userRepository.save(User.builder()
-                    .username(request.getUsername().trim())
-                    .passwordHash(passwordHash)
-                    .role(role)
-                    .fullName(request.getFullName().trim())
-                    .email(request.getEmail().trim())
-                    .isActive(true)
-                    .build());
+        User savedUser = userRepository.save(User.builder()
+                .username(request.getUsername().trim())
+                .passwordHash(passwordHash)
+                .role(role)
+                .fullName(request.getFullName().trim())
+                .email(request.getEmail().trim())
+                .isActive(true)
+                .build());
 
-            auditService.logAction(adminId, "CREATE_USER", "Users", savedUser.getUserId());
-            notificationService.notifyTemporaryPassword(savedUser.getEmail(), savedUser.getUsername(), temporaryPassword);
-            return toResponse(savedUser);
-        } finally {
-            request.setTemporaryPassword(null);
-            temporaryPassword = null;
-        }
+        auditService.logAction(adminId, "CREATE_USER", "Users", savedUser.getUserId());
+        NotificationDispatchResult dispatchResult =
+                notificationService.notifyTemporaryPassword(savedUser.getEmail(), savedUser.getUsername(), temporaryPassword);
+
+        return toCreateResponse(savedUser, dispatchResult, dispatchResult.delivered() ? null : temporaryPassword);
     }
 
     @Transactional(readOnly = true)
@@ -172,6 +170,23 @@ public class UserService {
                 .email(user.getEmail())
                 .active(user.isActive())
                 .createdAt(user.getCreatedAt())
+                .build();
+    }
+
+    private CreateUserResponse toCreateResponse(User user,
+                                                NotificationDispatchResult dispatchResult,
+                                                String temporaryPassword) {
+        return CreateUserResponse.builder()
+                .userId(user.getUserId())
+                .username(user.getUsername())
+                .role(user.getRole())
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .active(user.isActive())
+                .createdAt(user.getCreatedAt())
+                .welcomeEmailSent(dispatchResult.delivered())
+                .onboardingMessage(dispatchResult.message())
+                .temporaryPassword(temporaryPassword)
                 .build();
     }
 }

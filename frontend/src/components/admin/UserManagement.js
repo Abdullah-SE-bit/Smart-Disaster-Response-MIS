@@ -3,6 +3,7 @@ import AlertBanner from '../common/AlertBanner';
 import LoadingSpinner from '../common/LoadingSpinner';
 import { useAuth } from '../../context/AuthContext';
 import { createUser, deactivateUser, getAllUsers, updateUser } from '../../services/userService';
+import { getErrorMessage } from '../../utils/apiErrors';
 import { ROLE_LABELS, ROLES } from '../../utils/roleHelpers';
 
 const EMPTY_FORM = {
@@ -31,7 +32,7 @@ function UserManagement() {
       const response = await getAllUsers();
       setUsers(response.data);
     } catch (requestError) {
-      setError(requestError.response?.data?.error || 'Failed to load user accounts.');
+      setError(getErrorMessage(requestError, 'Failed to load user accounts.'));
     } finally {
       setLoading(false);
     }
@@ -73,13 +74,22 @@ function UserManagement() {
           ...payload,
           temporaryPassword: form.temporaryPassword
         });
-        setSuccess(`User account created successfully. User ID: ${response.data.userId}. A welcome email has been sent to the user.`);
+        const successParts = [
+          `User account created successfully. User ID: ${response.data.userId}.`,
+          response.data.onboardingMessage
+        ];
+
+        if (response.data.temporaryPassword) {
+          successParts.push(`Temporary password: ${response.data.temporaryPassword}`);
+        }
+
+        setSuccess(successParts.filter(Boolean).join(' '));
       }
 
       resetForm();
       await loadUsers();
     } catch (requestError) {
-      setError(requestError.response?.data?.error || 'Unable to save the user account.');
+      setError(getErrorMessage(requestError, 'Unable to save the user account.'));
     } finally {
       setSaving(false);
     }
@@ -112,7 +122,7 @@ function UserManagement() {
       setSuccess('User account deactivated.');
       await loadUsers();
     } catch (requestError) {
-      setError(requestError.response?.data?.error || 'Unable to deactivate the user account.');
+      setError(getErrorMessage(requestError, 'Unable to deactivate the user account.'));
     }
   };
 
@@ -216,7 +226,8 @@ function UserManagement() {
               />
               <div style={{ marginTop: 8, color: '#64748b', fontSize: 13, lineHeight: 1.5 }}>
                 If provided, it must be at least 8 characters long and include a number. If left blank, the backend
-                generates one and sends it by email.
+                generates one. When SMTP is unavailable, the generated password is returned here once so you can share
+                it securely with the user.
               </div>
             </label>
           )}

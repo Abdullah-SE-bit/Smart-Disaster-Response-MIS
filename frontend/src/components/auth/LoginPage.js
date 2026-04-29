@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { login as loginApi } from '../../services/authService';
 import { useAuth } from '../../context/AuthContext';
+import { getErrorMessage } from '../../utils/apiErrors';
 import { getDefaultRouteForRole } from '../../utils/roleHelpers';
 
 function LoginPage() {
@@ -34,7 +35,7 @@ function LoginPage() {
       const target = location.state?.from || fallbackRoute;
       navigate(target, { replace: true });
     } catch (requestError) {
-      setError(requestError.response?.data?.error || 'Invalid username or password.');
+      setError(getErrorMessage(requestError, 'Invalid username or password.'));
     } finally {
       setSubmitting(false);
     }

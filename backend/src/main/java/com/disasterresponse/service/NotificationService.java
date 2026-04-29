@@ -29,10 +29,14 @@ public class NotificationService {
         log.info("NOTIFY user #{}: your approval request was {}", requestedBy, decision);
     }
 
-    public void notifyTemporaryPassword(String email, String username, String tempPassword) {
+    public NotificationDispatchResult notifyTemporaryPassword(String email, String username, String tempPassword) {
         JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
         if (mailSender == null) {
-            throw new IllegalStateException("Email delivery is not configured. Set spring.mail.* properties before creating user accounts.");
+            log.warn("SMTP is not configured. Temporary password for '{}' must be delivered manually.", username);
+            return new NotificationDispatchResult(
+                    false,
+                    "Welcome email was not sent because SMTP is not configured. Share the temporary password with the user securely."
+            );
         }
 
         SimpleMailMessage message = new SimpleMailMessage();
@@ -52,8 +56,13 @@ public class NotificationService {
         try {
             mailSender.send(message);
             log.info("Welcome email sent to {}", email);
+            return new NotificationDispatchResult(true, "A welcome email has been sent to the user.");
         } catch (Exception ex) {
-            throw new IllegalStateException("Unable to send the welcome email for the new account.", ex);
+            log.warn("Unable to send welcome email to {}. Temporary password must be delivered manually.", email, ex);
+            return new NotificationDispatchResult(
+                    false,
+                    "The welcome email could not be sent. Share the temporary password with the user securely."
+            );
         }
     }
 }

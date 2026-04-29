@@ -2,6 +2,7 @@ package com.disasterresponse.controller;
 
 import com.disasterresponse.dto.request.CreateUserRequest;
 import com.disasterresponse.dto.request.UpdateUserRequest;
+import com.disasterresponse.dto.response.CreateUserResponse;
 import com.disasterresponse.dto.response.UserResponse;
 import com.disasterresponse.security.SecurityContextHelper;
 import com.disasterresponse.service.UserService;
@@ -27,7 +28,7 @@ public class UserController {
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<UserResponse> createUser(@Valid @RequestBody CreateUserRequest request) {
+    public ResponseEntity<CreateUserResponse> createUser(@Valid @RequestBody CreateUserRequest request) {
         Long adminId = securityContextHelper.getCurrentUserId();
         return ResponseEntity.status(HttpStatus.CREATED).body(userService.createUser(request, adminId));
     }
