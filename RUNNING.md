@@ -59,7 +59,11 @@ server.port=8081
 
 `local.properties` is also gitignored.
 
-## 4. Start Local SMTP
+## 4. Configure Email Delivery
+
+The default `local.properties.example` points mail delivery to a local SMTP capture server, not to a real mailbox.
+
+### Option A: Local dev inbox
 
 Before creating users, start the local SMTP capture service in a separate terminal:
 
@@ -75,6 +79,22 @@ That starts:
 - Inbox UI: `http://localhost:1080`
 
 The default `local.properties` example is already configured to use that SMTP server.
+
+### Option B: Direct delivery to Gmail
+
+If you want newly created users to receive their temporary password in their real Gmail inbox, set `local.properties` to use Gmail SMTP with an app password:
+
+```properties
+spring.mail.host=smtp.gmail.com
+spring.mail.port=587
+spring.mail.username=your-account@gmail.com
+spring.mail.password=your-16-char-app-password
+spring.mail.properties.mail.smtp.auth=true
+spring.mail.properties.mail.smtp.starttls.enable=true
+app.mail.from=${spring.mail.username}
+```
+
+Do not keep `app.mail.from=no-reply@drdb.local` when using Gmail SMTP.
 
 ## 5. Run The Backend
 

@@ -13,7 +13,9 @@ const ACTION_OPTIONS = [
   'ACCESS_DENIED',
   'TOKEN_REJECTED',
   'CREATE_USER',
-  'DEACTIVATE_USER'
+  'DEACTIVATE_USER',
+  'SUBMIT_REPORT',
+  'UPDATE_STATUS'
 ];
 
 function AuditLogViewer() {
@@ -87,7 +89,7 @@ function AuditLogViewer() {
           </div>
           <h3 style={{ margin: '10px 0 8px', fontSize: 28, color: '#0f172a' }}>Security events</h3>
           <p style={{ margin: 0, color: '#475569', lineHeight: 1.6 }}>
-            Review login outcomes, token rejections, denied access attempts, and account administration activity.
+            Review login outcomes, token rejections, denied access attempts, account administration, and incident workflow activity.
           </p>
         </div>
 

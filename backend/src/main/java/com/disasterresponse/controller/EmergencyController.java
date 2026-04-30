@@ -2,7 +2,7 @@ package com.disasterresponse.controller;
 
 import com.disasterresponse.dto.request.CreateReportRequest;
 import com.disasterresponse.dto.request.UpdateStatusRequest;
-import com.disasterresponse.model.EmergencyReport;
+import com.disasterresponse.dto.response.EmergencyReportResponse;
 import com.disasterresponse.security.SecurityContextHelper;
 import com.disasterresponse.service.EmergencyService;
 import jakarta.validation.Valid;
@@ -29,14 +29,14 @@ public class EmergencyController {
 
     @PostMapping
     @PreAuthorize("hasAnyRole('OPERATOR','ADMIN')")
-    public ResponseEntity<EmergencyReport> submitReport(@Valid @RequestBody CreateReportRequest request) {
+    public ResponseEntity<EmergencyReportResponse> submitReport(@Valid @RequestBody CreateReportRequest request) {
         Long userId = securityContextHelper.getCurrentUserId();
         return ResponseEntity.status(HttpStatus.CREATED).body(emergencyService.createReport(request, userId));
     }
 
     @GetMapping
     @PreAuthorize("hasAnyRole('OPERATOR','FIELD_OFFICER','ADMIN')")
-    public ResponseEntity<List<EmergencyReport>> getReports(
+    public ResponseEntity<List<EmergencyReportResponse>> getReports(
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String severity,
             @RequestParam(required = false) String status) {
@@ -46,8 +46,8 @@ public class EmergencyController {
 
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAnyRole('OPERATOR','FIELD_OFFICER','ADMIN')")
-    public ResponseEntity<EmergencyReport> updateStatus(@PathVariable Long id,
-                                                         @Valid @RequestBody UpdateStatusRequest request) {
+    public ResponseEntity<EmergencyReportResponse> updateStatus(@PathVariable Long id,
+                                                                @Valid @RequestBody UpdateStatusRequest request) {
         Long userId = securityContextHelper.getCurrentUserId();
         return ResponseEntity.ok(emergencyService.updateStatus(id, request.getNewStatus(), userId));
     }

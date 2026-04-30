@@ -1,0 +1,52 @@
+$kind: http-request
+name: Submit Emergency Report
+method: POST
+url: '{{baseUrl}}/api/reports'
+order: 1000
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{authToken}}'
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "location": "Downtown District, Block 5",
+      "disasterType": "FLOOD",
+      "severityLevel": "HIGH",
+      "description": "Major flooding affecting residential areas"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      var json = pm.response.json();
+      if (json.reportId) {
+        pm.collectionVariables.set("reportId", json.reportId);
+      }
+
+      pm.test("Status code is 201", function () {
+        pm.response.to.have.status(201);
+      });
+      pm.test("Response has reportId", function () {
+        pm.expect(json.reportId).to.be.a("number");
+      });
+      pm.test("Response has location", function () {
+        pm.expect(json.location).to.be.a("string").and.not.empty;
+      });
+      pm.test("Response has disasterType", function () {
+        pm.expect(json.disasterType).to.be.a("string").and.not.empty;
+      });
+      pm.test("Response has severityLevel", function () {
+        pm.expect(json.severityLevel).to.be.a("string").and.not.empty;
+      });
+      pm.test("Status is PENDING on creation", function () {
+        pm.expect(json.status).to.equal("PENDING");
+      });
+      pm.test("Response has reportedAt timestamp", function () {
+        pm.expect(json.reportedAt).to.be.a("string").and.not.empty;
+      });

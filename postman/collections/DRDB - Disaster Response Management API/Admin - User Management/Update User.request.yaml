@@ -1,0 +1,43 @@
+$kind: http-request
+name: Update User
+method: PUT
+url: '{{baseUrl}}/api/admin/users/{{userId}}'
+order: 3000
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{authToken}}'
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "fullName": "John Doe Updated",
+      "email": "john.updated@example.com",
+      "username": "johndoe",
+      "role": "FIELD_OFFICER"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      var json = pm.response.json();
+
+      pm.test("Status code is 200", function () {
+        pm.response.to.have.status(200);
+      });
+      pm.test("Response has userId", function () {
+        pm.expect(json.userId).to.be.a("number");
+      });
+      pm.test("Response has username", function () {
+        pm.expect(json.username).to.be.a("string").and.not.empty;
+      });
+      pm.test("Response has role", function () {
+        pm.expect(json.role).to.be.a("string").and.not.empty;
+      });
+      pm.test("Response has email", function () {
+        pm.expect(json.email).to.be.a("string").and.not.empty;
+      });

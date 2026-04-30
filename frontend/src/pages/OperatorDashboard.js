@@ -1,28 +1,45 @@
 import React from 'react';
+import EmergencyWorkspace from '../components/emergency/EmergencyWorkspace';
 import Navbar from '../components/common/Navbar';
-import IncidentsDashboard from '../components/emergency/IncidentsDashboard';
-import ReportForm from '../components/emergency/ReportForm';
 import TeamList from '../components/teams/TeamList';
 import AssignTeamModal from '../components/teams/AssignTeamModal';
 import HospitalCapacityView from '../components/hospitals/HospitalCapacityView';
 import AdmitPatientModal from '../components/hospitals/AdmitPatientModal';
 import RequestAllocationForm from '../components/resources/RequestAllocationForm';
 
-/** Emergency Operator Dashboard — UC-04 to UC-08, UC-11, UC-15, UC-16 */
+/** Emergency Operator Dashboard - UC-04 to UC-08, UC-11, UC-15, UC-16 */
 function OperatorDashboard() {
   return (
-    <div><Navbar />
+    <div style={{ minHeight: '100vh', background: '#f8fafc' }}>
+      <Navbar />
+
       <main style={{ padding: 24 }}>
-        <h2>Emergency Operator Dashboard</h2>
-        <ReportForm />
-        <IncidentsDashboard />
-        <TeamList />
-        <AssignTeamModal />
-        <HospitalCapacityView />
-        <AdmitPatientModal />
-        <RequestAllocationForm />
+        <EmergencyWorkspace
+          eyebrow="Operator Console"
+          title="Emergency reporting and incident control"
+          description="Submit new incidents, review the live incident board, and advance each report through the allowed status path without leaving the operator workflow."
+          showForm
+        />
+
+        <section style={{ marginTop: 24 }}>
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 12, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#1d4ed8' }}>
+              Connected workflows
+            </div>
+            <h3 style={{ margin: '10px 0 8px', fontSize: 28, color: '#0f172a' }}>Operational follow-through</h3>
+          </div>
+
+          <div style={{ display: 'grid', gap: 24 }}>
+            <TeamList />
+            <AssignTeamModal />
+            <HospitalCapacityView />
+            <AdmitPatientModal />
+            <RequestAllocationForm />
+          </div>
+        </section>
       </main>
     </div>
   );
 }
+
 export default OperatorDashboard;

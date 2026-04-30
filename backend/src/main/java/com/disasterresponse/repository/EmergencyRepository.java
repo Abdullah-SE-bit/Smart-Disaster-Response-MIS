@@ -21,7 +21,8 @@ public interface EmergencyRepository extends JpaRepository<EmergencyReport, Long
            "(:severity IS NULL OR r.severityLevel = :severity) AND " +
            "(:status IS NULL OR r.status = :status) " +
            "ORDER BY CASE r.severityLevel " +
-           "  WHEN 'CRITICAL' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 ELSE 4 END")
+           "  WHEN 'CRITICAL' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 ELSE 4 END, " +
+           "r.reportedAt DESC")
     List<EmergencyReport> findByFilters(@Param("type") String type,
                                         @Param("severity") String severity,
                                         @Param("status") String status);

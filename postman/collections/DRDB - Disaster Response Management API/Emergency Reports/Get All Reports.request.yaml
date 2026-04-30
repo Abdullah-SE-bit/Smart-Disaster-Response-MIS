@@ -1,0 +1,38 @@
+$kind: http-request
+name: Get All Reports
+method: GET
+url: '{{baseUrl}}/api/reports'
+order: 2000
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{authToken}}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      var json = pm.response.json();
+
+      pm.test("Status code is 200", function () {
+        pm.response.to.have.status(200);
+      });
+      pm.test("Response is an array", function () {
+        pm.expect(json).to.be.an("array");
+      });
+      pm.test("Each report has reportId", function () {
+        json.forEach(function (report) {
+          pm.expect(report.reportId).to.be.a("number");
+        });
+      });
+      pm.test("Each report has a valid status", function () {
+        var validStatuses = ["PENDING", "ACTIVE", "RESOLVED"];
+        json.forEach(function (report) {
+          pm.expect(validStatuses).to.include(report.status);
+        });
+      });
+      pm.test("Each report has disasterType", function () {
+        json.forEach(function (report) {
+          pm.expect(report.disasterType).to.be.a("string").and.not.empty;
+        });
+      });

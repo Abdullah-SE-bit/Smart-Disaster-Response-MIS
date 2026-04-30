@@ -55,10 +55,11 @@ public class UserService {
                     .isActive(true)
                     .build());
 
-            notificationService.notifyTemporaryPassword(savedUser.getEmail(), savedUser.getUsername(), temporaryPassword);
+            NotificationService.NotificationResult notificationResult =
+                    notificationService.notifyTemporaryPassword(savedUser.getEmail(), savedUser.getUsername(), temporaryPassword);
             auditService.logAction(adminId, "CREATE_USER", "Users", savedUser.getUserId());
 
-            return toCreateResponse(savedUser);
+            return toCreateResponse(savedUser, notificationResult);
         } finally {
             request.setTemporaryPassword(null);
             temporaryPassword = null;
@@ -177,7 +178,7 @@ public class UserService {
                 .build();
     }
 
-    private CreateUserResponse toCreateResponse(User user) {
+    private CreateUserResponse toCreateResponse(User user, NotificationService.NotificationResult notificationResult) {
         return CreateUserResponse.builder()
                 .userId(user.getUserId())
                 .username(user.getUsername())
@@ -186,8 +187,8 @@ public class UserService {
                 .email(user.getEmail())
                 .active(user.isActive())
                 .createdAt(user.getCreatedAt())
-                .welcomeEmailSent(true)
-                .onboardingMessage("A welcome email has been sent to the user.")
+                .welcomeEmailSent(notificationResult.delivered())
+                .onboardingMessage(notificationResult.onboardingMessage())
                 .build();
     }
 }

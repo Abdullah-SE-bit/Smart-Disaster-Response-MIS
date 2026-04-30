@@ -1,0 +1,21 @@
+$kind: collection
+name: DRDB - Disaster Response Management API
+variables:
+  - key: baseUrl
+    value: 'http://localhost:8080'
+  - key: authToken
+    value: ''
+  - key: userId
+    value: '1'
+  - key: reportId
+    value: '1'
+  - key: teamId
+    value: '1'
+  - key: resourceId
+    value: '1'
+  - key: allocationId
+    value: '1'
+  - key: admissionId
+    value: '1'
+  - key: approvalId
+    value: '1'

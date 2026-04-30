@@ -43,6 +43,8 @@ class UserServiceTests {
     void createUserReturnsMetadataWhenEmailIsDelivered() {
         CreateUserRequest request = buildCreateUserRequest("TempPass9!");
         stubUserCreationPersistence("TempPass9!");
+        when(notificationService.notifyTemporaryPassword("jane@drdb.local", "jane", "TempPass9!"))
+                .thenReturn(new NotificationService.NotificationResult(true, "A welcome email has been sent to jane@drdb.local."));
 
         CreateUserResponse response = userService.createUser(request, 7L);
 

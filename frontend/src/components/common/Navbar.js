@@ -27,7 +27,7 @@ function Navbar() {
           DRDB Disaster Response MIS
         </Link>
         <div style={{ fontSize: 12, color: '#bfdbfe', marginTop: 4 }}>
-          Phase 1: Authentication, RBAC, and user administration
+          Incident operations, protected access, and administrative control
         </div>
       </div>
 
