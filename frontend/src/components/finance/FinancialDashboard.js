@@ -57,7 +57,7 @@ function FinancialDashboard() {
         <div style={cardsStyle}>
           <MetricCard label="Donations" value={summary.totalDonations} tone="#0f766e" />
           <MetricCard label="Expenses" value={summary.totalExpenses} tone="#b91c1c" />
-          <MetricCard label="Procurement" value={summary.totalProcurement} tone="#1d4ed8" />
+          <MetricCard label="Procurement Cost" value={summary.totalProcurement} tone="#1d4ed8" />
           <MetricCard label="Net Balance" value={summary.netBalance} tone={netTone} />
         </div>
       )}
@@ -81,10 +81,17 @@ function defaultFilters() {
   const from = new Date(now);
   from.setDate(now.getDate() - 30);
   return {
-    fromDate: from.toISOString().slice(0, 10),
-    toDate: now.toISOString().slice(0, 10),
+    fromDate: toLocalDateInputValue(from),
+    toDate: toLocalDateInputValue(now),
     reportId: ''
   };
+}
+
+function toLocalDateInputValue(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 const panelStyle = { background: '#fff', padding: 20, borderRadius: 12, border: '1px solid #e2e8f0', marginBottom: 16 };

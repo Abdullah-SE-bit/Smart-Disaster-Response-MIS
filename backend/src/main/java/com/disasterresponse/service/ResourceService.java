@@ -255,7 +255,7 @@ public class ResourceService {
         }
 
         resourceRepository.incrementQuantity(resourceId, request.getQuantity());
-        financeService.recordProcurement(resourceId, request.getQuantity(), managerId);
+        financeService.recordProcurement(resourceId, request.getQuantity(), request.getTotalCost(), managerId);
         auditService.logAction(managerId, "RESTOCK", "Resources", resourceId);
 
         return resourceRepository.findById(resourceId)

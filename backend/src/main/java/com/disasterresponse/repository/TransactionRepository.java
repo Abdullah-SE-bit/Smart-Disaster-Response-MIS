@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -42,4 +43,17 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
               AND t.isApproved = true
             """)
     BigDecimal sumApprovedByTypeForReport(@Param("type") String type, @Param("reportId") Long reportId);
+
+    @Query(value = """
+            SELECT COALESCE(SUM(summary.total_amount), 0)
+            FROM dbo.vw_FinanceSummary summary
+            WHERE summary.transaction_type = :type
+              AND (:reportId IS NULL OR summary.report_id = :reportId)
+              AND summary.transaction_day >= :fromDate
+              AND summary.transaction_day <= :toDate
+            """, nativeQuery = true)
+    BigDecimal sumApprovedByTypeFromSummary(@Param("type") String type,
+                                            @Param("reportId") Long reportId,
+                                            @Param("fromDate") LocalDate fromDate,
+                                            @Param("toDate") LocalDate toDate);
 }

@@ -8,6 +8,7 @@ function RestockForm({ refreshToken = 0, onChanged }) {
   const [inventory, setInventory] = useState([]);
   const [resourceId, setResourceId] = useState('');
   const [quantity, setQuantity] = useState('1');
+  const [totalCost, setTotalCost] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -59,9 +60,13 @@ function RestockForm({ refreshToken = 0, onChanged }) {
     setSuccess('');
 
     try {
-      const response = await restock(Number(resourceId), { quantity: Number(quantity) });
+      const response = await restock(Number(resourceId), {
+        quantity: Number(quantity),
+        totalCost: Number(totalCost)
+      });
       setSuccess(`Resource #${response.data.resourceId} restocked. New quantity: ${response.data.quantity}.`);
       setQuantity('1');
+      setTotalCost('');
       await loadInventory();
       onChanged?.();
     } catch (requestError) {
@@ -108,6 +113,19 @@ function RestockForm({ refreshToken = 0, onChanged }) {
                 min="1"
                 value={quantity}
                 onChange={(event) => setQuantity(event.target.value)}
+                required
+                style={inputStyle}
+              />
+            </label>
+
+            <label style={fieldStyle}>
+              <span style={labelStyle}>Procurement cost (PKR)</span>
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={totalCost}
+                onChange={(event) => setTotalCost(event.target.value)}
                 required
                 style={inputStyle}
               />

@@ -35,7 +35,7 @@ public class EmergencyController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OPERATOR','FIELD_OFFICER','ADMIN')")
+    @PreAuthorize("hasAnyRole('OPERATOR','FIELD_OFFICER','FINANCE_OFFICER','ADMIN')")
     public ResponseEntity<List<EmergencyReportResponse>> getReports(
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String severity,

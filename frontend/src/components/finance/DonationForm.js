@@ -16,7 +16,7 @@ function DonationForm() {
     let ignore = false;
     const loadReports = async () => {
       try {
-        const response = await getReports();
+        const response = await getReports({ status: 'ALL' });
         if (ignore) return;
         const rows = Array.isArray(response.data) ? response.data : [];
         setReports(rows);
@@ -70,15 +70,19 @@ function DonationForm() {
       <AlertBanner message={success} type="success" />
       {loading ? <p>Loading...</p> : (
         <form onSubmit={handleSubmit} style={gridStyle}>
+          {reports.length === 0 && (
+            <p style={{ margin: 0, color: '#64748b' }}>Create a disaster report before recording a donation.</p>
+          )}
           <input name="donorName" placeholder="Donor name" value={form.donorName} onChange={handleChange} required style={inputStyle} />
           <input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount" value={form.amount} onChange={handleChange} required style={inputStyle} />
           <select name="reportId" value={form.reportId} onChange={handleChange} required style={inputStyle}>
+            <option value="">Select disaster event</option>
             {reports.map((report) => (
               <option key={report.reportId} value={report.reportId}>#{report.reportId} - {report.location}</option>
             ))}
           </select>
           <input name="description" placeholder="Description" value={form.description} onChange={handleChange} style={inputStyle} />
-          <button type="submit" disabled={saving} style={buttonStyle}>{saving ? 'Saving...' : 'Save donation'}</button>
+          <button type="submit" disabled={saving || reports.length === 0} style={buttonStyle}>{saving ? 'Saving...' : 'Save donation'}</button>
         </form>
       )}
     </section>

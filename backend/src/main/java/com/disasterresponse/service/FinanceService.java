@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Locale;
 
@@ -130,9 +131,12 @@ public class FinanceService {
     public FinancialSummaryResponse getFinancialSummary(LocalDateTime from, LocalDateTime to, Long reportId) {
         validateRange(from, to);
 
-        BigDecimal totalDonations = transactionRepository.sumApprovedByTypeInRange("DONATION", reportId, from, to);
-        BigDecimal totalExpenses = transactionRepository.sumApprovedByTypeInRange("EXPENSE", reportId, from, to);
-        BigDecimal totalProcurement = transactionRepository.sumApprovedByTypeInRange("PROCUREMENT", reportId, from, to);
+        LocalDate fromDate = from.toLocalDate();
+        LocalDate toDate = to.toLocalDate();
+
+        BigDecimal totalDonations = transactionRepository.sumApprovedByTypeFromSummary("DONATION", reportId, fromDate, toDate);
+        BigDecimal totalExpenses = transactionRepository.sumApprovedByTypeFromSummary("EXPENSE", reportId, fromDate, toDate);
+        BigDecimal totalProcurement = transactionRepository.sumApprovedByTypeFromSummary("PROCUREMENT", reportId, fromDate, toDate);
 
         FinancialSummaryResponse response = new FinancialSummaryResponse();
         response.setTotalDonations(totalDonations);
@@ -143,11 +147,11 @@ public class FinanceService {
     }
 
     @Transactional
-    public Transaction recordProcurement(Long resourceId, int quantity, Long managerId) {
+    public Transaction recordProcurement(Long resourceId, int quantity, BigDecimal totalCost, Long managerId) {
         return transactionRepository.save(Transaction.builder()
                 .transactionType("PROCUREMENT")
-                .amount(BigDecimal.valueOf(quantity))
-                .description("Restocked resource #" + resourceId + " with quantity " + quantity)
+                .amount(totalCost)
+                .description(buildProcurementDescription(resourceId, quantity, totalCost))
                 .recordedBy(managerId)
                 .transactionDate(LocalDateTime.now())
                 .isApproved(true)
@@ -173,6 +177,13 @@ public class FinanceService {
         return ("CATEGORY: " + request.getCategory().trim().toUpperCase(Locale.ROOT)
                 + " | VENDOR: " + request.getVendor().trim()
                 + (StringUtils.hasText(request.getDescription()) ? " | NOTES: " + request.getDescription().trim() : ""))
+                .trim();
+    }
+
+    private String buildProcurementDescription(Long resourceId, int quantity, BigDecimal totalCost) {
+        return ("RESOURCE: " + resourceId
+                + " | QUANTITY: " + quantity
+                + " | COST: PKR " + totalCost)
                 .trim();
     }
 }

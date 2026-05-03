@@ -662,6 +662,10 @@ SELECT
     COUNT_BIG(*) AS transaction_count
 FROM dbo.Transactions AS t
 WHERE t.is_approved = 1
+  AND (
+      t.transaction_type <> 'PROCUREMENT'
+      OR t.description LIKE '%| COST: PKR %'
+  )
 GROUP BY
     t.transaction_type,
     t.report_id,
@@ -689,7 +693,7 @@ BEGIN
 
     INSERT INTO dbo.AuditLog (user_id, action, table_affected, record_id, timestamp)
     SELECT
-        i.recorded_by,
+        COALESCE(approval.reviewed_by, i.recorded_by),
         'TRANSACTION_APPROVED',
         'Transactions',
         i.transaction_id,
@@ -697,6 +701,14 @@ BEGIN
     FROM inserted AS i
     INNER JOIN deleted AS d
       ON d.transaction_id = i.transaction_id
+    OUTER APPLY (
+        SELECT TOP 1 r.reviewed_by
+        FROM dbo.ApprovalRequests AS r
+        WHERE r.request_type = 'FINANCIAL'
+          AND r.reference_id = i.transaction_id
+          AND r.status = 'APPROVED'
+        ORDER BY r.reviewed_at DESC, r.request_id DESC
+    ) AS approval
     WHERE d.is_approved = 0
       AND i.is_approved = 1;
 END;

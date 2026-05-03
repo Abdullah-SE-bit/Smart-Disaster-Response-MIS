@@ -21,6 +21,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -186,6 +187,7 @@ class ResourceServiceTests {
     void restockResourceUpdatesInventoryAndRecordsProcurement() {
         RestockRequest request = new RestockRequest();
         request.setQuantity(9);
+        request.setTotalCost(new BigDecimal("4500.00"));
 
         when(resourceRepository.existsById(4L)).thenReturn(true);
         when(resourceRepository.incrementQuantity(4L, 9)).thenReturn(1);
@@ -200,7 +202,7 @@ class ResourceServiceTests {
         Resource resource = resourceService.restockResource(4L, request, 3L);
 
         assertThat(resource.getQuantity()).isEqualTo(29);
-        verify(financeService).recordProcurement(4L, 9, 3L);
+        verify(financeService).recordProcurement(4L, 9, new BigDecimal("4500.00"), 3L);
         verify(auditService).logAction(3L, "RESTOCK", "Resources", 4L);
     }
 }
