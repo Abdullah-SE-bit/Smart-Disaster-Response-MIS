@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -18,4 +19,27 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     @Query("SELECT t FROM Transaction t WHERE t.transactionDate BETWEEN :from AND :to AND t.isApproved = true")
     List<Transaction> findApprovedInRange(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    @Query("""
+            SELECT COALESCE(SUM(t.amount), 0)
+            FROM Transaction t
+            WHERE t.transactionType = :type
+              AND t.isApproved = true
+              AND (:reportId IS NULL OR t.reportId = :reportId)
+              AND (:from IS NULL OR t.transactionDate >= :from)
+              AND (:to IS NULL OR t.transactionDate <= :to)
+            """)
+    BigDecimal sumApprovedByTypeInRange(@Param("type") String type,
+                                        @Param("reportId") Long reportId,
+                                        @Param("from") LocalDateTime from,
+                                        @Param("to") LocalDateTime to);
+
+    @Query("""
+            SELECT COALESCE(SUM(t.amount), 0)
+            FROM Transaction t
+            WHERE t.transactionType = :type
+              AND t.reportId = :reportId
+              AND t.isApproved = true
+            """)
+    BigDecimal sumApprovedByTypeForReport(@Param("type") String type, @Param("reportId") Long reportId);
 }

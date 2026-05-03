@@ -57,7 +57,8 @@ public class FinanceController {
     @PreAuthorize("hasAnyRole('FINANCE_OFFICER','ADMIN')")
     public ResponseEntity<FinancialSummaryResponse> getSummary(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
-        return ResponseEntity.ok(financeService.getFinancialSummary(from, to));
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
+            @RequestParam(required = false) Long reportId) {
+        return ResponseEntity.ok(financeService.getFinancialSummary(from, to, reportId));
     }
 }

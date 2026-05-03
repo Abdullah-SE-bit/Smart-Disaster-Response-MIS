@@ -651,3 +651,53 @@ BEGIN
       AND ISNULL(d.status, '') <> 'COMPLETED';
 END;
 GO
+
+CREATE OR ALTER VIEW dbo.vw_FinanceSummary
+AS
+SELECT
+    t.transaction_type,
+    t.report_id,
+    CAST(t.transaction_date AS DATE) AS transaction_day,
+    SUM(t.amount) AS total_amount,
+    COUNT_BIG(*) AS transaction_count
+FROM dbo.Transactions AS t
+WHERE t.is_approved = 1
+GROUP BY
+    t.transaction_type,
+    t.report_id,
+    CAST(t.transaction_date AS DATE);
+GO
+
+CREATE OR ALTER TRIGGER dbo.trg_AuditFinancialTransaction
+ON dbo.Transactions
+AFTER INSERT, UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    INSERT INTO dbo.AuditLog (user_id, action, table_affected, record_id, timestamp)
+    SELECT
+        i.recorded_by,
+        'TRANSACTION_RECORDED',
+        'Transactions',
+        i.transaction_id,
+        SYSDATETIME()
+    FROM inserted AS i
+    LEFT JOIN deleted AS d
+      ON d.transaction_id = i.transaction_id
+    WHERE d.transaction_id IS NULL;
+
+    INSERT INTO dbo.AuditLog (user_id, action, table_affected, record_id, timestamp)
+    SELECT
+        i.recorded_by,
+        'TRANSACTION_APPROVED',
+        'Transactions',
+        i.transaction_id,
+        SYSDATETIME()
+    FROM inserted AS i
+    INNER JOIN deleted AS d
+      ON d.transaction_id = i.transaction_id
+    WHERE d.is_approved = 0
+      AND i.is_approved = 1;
+END;
+GO
