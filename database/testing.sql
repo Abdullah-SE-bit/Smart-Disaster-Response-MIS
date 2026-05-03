@@ -115,3 +115,52 @@ SELECT TOP (20)
 FROM dbo.PatientAdmissions
 ORDER BY admitted_at DESC, admission_id DESC;
 GO
+
+USE DRDB;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM dbo.Warehouses WHERE name = 'Central Warehouse')
+    INSERT INTO dbo.Warehouses (name, location) VALUES ('Central Warehouse', 'Islamabad');
+
+IF NOT EXISTS (SELECT 1 FROM dbo.Warehouses WHERE name = 'North Warehouse')
+    INSERT INTO dbo.Warehouses (name, location) VALUES ('North Warehouse', 'Rawalpindi');
+
+DECLARE @CentralWarehouseId BIGINT = (SELECT warehouse_id FROM dbo.Warehouses WHERE name = 'Central Warehouse');
+DECLARE @NorthWarehouseId   BIGINT = (SELECT warehouse_id FROM dbo.Warehouses WHERE name = 'North Warehouse');
+
+IF NOT EXISTS (SELECT 1 FROM dbo.Resources WHERE warehouse_id = @CentralWarehouseId AND resource_type = 'MEDICINE')
+    INSERT INTO dbo.Resources (resource_type, quantity, threshold_level, warehouse_id)
+    VALUES ('MEDICINE', 20, 5, @CentralWarehouseId);
+
+IF NOT EXISTS (SELECT 1 FROM dbo.Resources WHERE warehouse_id = @CentralWarehouseId AND resource_type = 'WATER')
+    INSERT INTO dbo.Resources (resource_type, quantity, threshold_level, warehouse_id)
+    VALUES ('WATER', 50, 10, @CentralWarehouseId);
+
+IF NOT EXISTS (SELECT 1 FROM dbo.Resources WHERE warehouse_id = @NorthWarehouseId AND resource_type = 'FOOD')
+    INSERT INTO dbo.Resources (resource_type, quantity, threshold_level, warehouse_id)
+    VALUES ('FOOD', 30, 8, @NorthWarehouseId);
+
+IF NOT EXISTS (SELECT 1 FROM dbo.Resources WHERE warehouse_id = @NorthWarehouseId AND resource_type = 'SHELTER')
+    INSERT INTO dbo.Resources (resource_type, quantity, threshold_level, warehouse_id)
+    VALUES ('SHELTER', 12, 4, @NorthWarehouseId);
+
+IF NOT EXISTS (SELECT 1 FROM dbo.RescueTeams WHERE team_name = 'Alpha Medical')
+    INSERT INTO dbo.RescueTeams (team_name, team_type, current_location, status)
+    VALUES ('Alpha Medical', 'MEDICAL', 'Islamabad', 'AVAILABLE');
+
+IF NOT EXISTS (SELECT 1 FROM dbo.RescueTeams WHERE team_name = 'Bravo Fire')
+    INSERT INTO dbo.RescueTeams (team_name, team_type, current_location, status)
+    VALUES ('Bravo Fire', 'FIRE', 'Rawalpindi', 'AVAILABLE');
+
+IF NOT EXISTS (SELECT 1 FROM dbo.RescueTeams WHERE team_name = 'Charlie Rescue')
+    INSERT INTO dbo.RescueTeams (team_name, team_type, current_location, status)
+    VALUES ('Charlie Rescue', 'RESCUE', 'Murree', 'AVAILABLE');
+
+IF NOT EXISTS (SELECT 1 FROM dbo.Hospitals WHERE name = 'City Hospital')
+    INSERT INTO dbo.Hospitals (name, location, total_beds, available_beds)
+    VALUES ('City Hospital', 'Islamabad', 20, 8);
+
+IF NOT EXISTS (SELECT 1 FROM dbo.Hospitals WHERE name = 'North Medical Center')
+    INSERT INTO dbo.Hospitals (name, location, total_beds, available_beds)
+    VALUES ('North Medical Center', 'Rawalpindi', 15, 0);
+GO

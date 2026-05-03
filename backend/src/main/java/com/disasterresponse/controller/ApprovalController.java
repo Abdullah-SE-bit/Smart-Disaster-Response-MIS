@@ -41,7 +41,8 @@ public class ApprovalController {
     public ResponseEntity<ApprovalRequest> reviewRequest(@PathVariable Long id,
                                                           @Valid @RequestBody ApprovalReviewRequest request) {
         Long approverId = securityContextHelper.getCurrentUserId();
-        return ResponseEntity.ok(approvalService.reviewRequest(id, approverId, request.getDecision(), request.getRemarks()));
+        String approverRole = securityContextHelper.getCurrentUserRole();
+        return ResponseEntity.ok(approvalService.reviewRequest(id, approverId, approverRole, request.getDecision(), request.getRemarks()));
     }
 
     @GetMapping("/history")

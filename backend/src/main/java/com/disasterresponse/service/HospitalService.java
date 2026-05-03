@@ -129,17 +129,17 @@ public class HospitalService {
         PatientAdmission admission = admissionRepository.findById(admissionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Patient admission not found"));
 
-        if ("DISCHARGED".equals(admission.getStatus())) {
+        LocalDateTime dischargedAt = LocalDateTime.now();
+        int rowsUpdated = admissionRepository.markDischargedIfAdmitted(admissionId, dischargedAt);
+        if (rowsUpdated != 1) {
             throw new InvalidTransitionException("Patient admission has already been discharged");
         }
 
-        admission.setStatus("DISCHARGED");
-        admission.setDischargedAt(LocalDateTime.now());
-        PatientAdmission updatedAdmission = admissionRepository.save(admission);
+        hospitalRepository.incrementBed(admission.getHospitalId());
+        auditService.logAction(userId, "DISCHARGE_PATIENT", "PatientAdmissions", admissionId);
 
-        hospitalRepository.incrementBed(updatedAdmission.getHospitalId());
-        auditService.logAction(userId, "DISCHARGE_PATIENT", "PatientAdmissions", updatedAdmission.getAdmissionId());
-
+        PatientAdmission updatedAdmission = admissionRepository.findById(admissionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Patient admission not found"));
         Hospital hospital = hospitalRepository.findById(updatedAdmission.getHospitalId())
                 .orElseThrow(() -> new ResourceNotFoundException("Hospital not found"));
         EmergencyReport report = emergencyRepository.findById(updatedAdmission.getReportId())

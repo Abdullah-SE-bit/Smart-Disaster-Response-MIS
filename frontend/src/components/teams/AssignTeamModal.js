@@ -68,7 +68,9 @@ function AssignTeamModal({ selectedReport, onChanged }) {
         teamId: Number(teamId),
         reportId: selectedReport.reportId
       });
-      setSuccess(`Assignment #${response.data.assignmentId} created for ${response.data.teamName || `team #${response.data.teamId}`}.`);
+      setSuccess(
+        `Deployment request #${response.data.approvalId} submitted for ${response.data.teamName || `team #${response.data.teamId}`}. Awaiting administrator approval.`
+      );
       await loadTeams();
       onChanged?.();
     } catch (requestError) {
@@ -84,7 +86,7 @@ function AssignTeamModal({ selectedReport, onChanged }) {
         <div style={eyebrowStyle}>UC-08</div>
         <h3 style={{ margin: '10px 0 8px', fontSize: 28, color: '#0f172a' }}>Assign rescue team</h3>
         <p style={{ margin: 0, color: '#475569', lineHeight: 1.6 }}>
-          Choose an available team for the selected incident and record the deployment request.
+          Choose an available team for the selected incident and submit the deployment request for approval.
         </p>
       </div>
 
@@ -133,7 +135,7 @@ function AssignTeamModal({ selectedReport, onChanged }) {
                 cursor: saving || !teamId ? 'not-allowed' : 'pointer'
               }}
             >
-              {saving ? 'Assigning...' : 'Confirm assignment'}
+              {saving ? 'Submitting...' : 'Submit deployment request'}
             </button>
           </div>
         </form>

@@ -143,8 +143,19 @@ class HospitalServiceTests {
                 .status("ACTIVE")
                 .build();
 
-        when(admissionRepository.findById(88L)).thenReturn(Optional.of(admission));
-        when(admissionRepository.save(any(PatientAdmission.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(admissionRepository.findById(88L)).thenReturn(
+                Optional.of(admission),
+                Optional.of(PatientAdmission.builder()
+                        .admissionId(88L)
+                        .hospitalId(4L)
+                        .reportId(13L)
+                        .isCritical(false)
+                        .status("DISCHARGED")
+                        .admittedAt(LocalDateTime.of(2026, 5, 3, 9, 0))
+                        .dischargedAt(LocalDateTime.of(2026, 5, 3, 12, 0))
+                        .build())
+        );
+        when(admissionRepository.markDischargedIfAdmitted(org.mockito.ArgumentMatchers.eq(88L), any(LocalDateTime.class))).thenReturn(1);
         when(hospitalRepository.findById(4L)).thenReturn(Optional.of(hospital));
         when(emergencyRepository.findById(13L)).thenReturn(Optional.of(report));
 

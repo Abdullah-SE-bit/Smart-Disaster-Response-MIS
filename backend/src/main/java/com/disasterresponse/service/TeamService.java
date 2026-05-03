@@ -8,10 +8,12 @@ import com.disasterresponse.model.ApprovalRequest;
 import com.disasterresponse.model.EmergencyReport;
 import com.disasterresponse.model.RescueTeam;
 import com.disasterresponse.model.TeamAssignment;
+import com.disasterresponse.model.User;
 import com.disasterresponse.repository.ApprovalRepository;
 import com.disasterresponse.repository.EmergencyRepository;
 import com.disasterresponse.repository.TeamAssignmentRepository;
 import com.disasterresponse.repository.TeamRepository;
+import com.disasterresponse.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -48,6 +50,7 @@ public class TeamService {
     private final EmergencyRepository emergencyRepository;
     private final ApprovalService approvalService;
     private final ApprovalRepository approvalRepository;
+    private final UserRepository userRepository;
     private final AuditService auditService;
     private final EntityManager entityManager;
 
@@ -80,26 +83,22 @@ public class TeamService {
                     throw new InvalidTransitionException("Selected team already has an active assignment");
                 });
 
+        assignmentRepository.findFirstByTeamIdAndStatusIsNullOrderByAssignedAtDesc(teamId)
+                .ifPresent(existing -> {
+                    ApprovalRequest pendingRequest = approvalRepository.findByRequestTypeAndReferenceId("TEAM_DEPLOYMENT", existing.getAssignmentId())
+                            .orElse(null);
+                    if (pendingRequest != null && "PENDING".equals(pendingRequest.getStatus())) {
+                        throw new InvalidTransitionException("Selected team already has a pending deployment request");
+                    }
+                });
+
         TeamAssignment assignment = assignmentRepository.save(TeamAssignment.builder()
                 .teamId(teamId)
                 .reportId(reportId)
-                .status("ASSIGNED")
-                .assignedAt(LocalDateTime.now())
                 .build());
 
-        team.setStatus("ASSIGNED");
-        teamRepository.saveAndFlush(team);
-
         ApprovalRequest approvalRequest = approvalService.createApprovalRequest("TEAM_DEPLOYMENT", assignment.getAssignmentId(), operatorId);
-        auditService.logAction(operatorId, "ASSIGN_TEAM", "TeamAssignments", assignment.getAssignmentId());
-
-        entityManager.flush();
-        entityManager.clear();
-
-        TeamAssignment savedAssignment = assignmentRepository.findById(assignment.getAssignmentId())
-                .orElseThrow(() -> new ResourceNotFoundException("Team assignment not found"));
-
-        return toAssignmentResponse(savedAssignment, approvalRequest);
+        return toAssignmentResponse(assignment, approvalRequest, team, report, resolveUserNames(Set.of(operatorId)));
     }
 
     @Transactional
@@ -137,6 +136,57 @@ public class TeamService {
                 .orElseThrow(() -> new ResourceNotFoundException("Rescue team not found"));
 
         return mapTeamResponses(List.of(refreshedTeam)).getFirst();
+    }
+
+    @Transactional(readOnly = true)
+    public List<TeamAssignmentResponse> getPendingAssignmentRequests() {
+        List<ApprovalRequest> pendingRequests = approvalRepository
+                .findByRequestTypeAndStatusOrderByRequestedAtDesc("TEAM_DEPLOYMENT", "PENDING");
+        if (pendingRequests.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, TeamAssignment> assignmentsById = assignmentRepository.findAllById(
+                        pendingRequests.stream()
+                                .map(ApprovalRequest::getReferenceId)
+                                .filter(id -> id != null && id > 0)
+                                .collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(TeamAssignment::getAssignmentId, Function.identity()));
+        Map<Long, RescueTeam> teamsById = teamRepository.findAllById(
+                        assignmentsById.values().stream()
+                                .map(TeamAssignment::getTeamId)
+                                .filter(id -> id != null && id > 0)
+                                .collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(RescueTeam::getTeamId, Function.identity()));
+        Map<Long, EmergencyReport> reportsById = emergencyRepository.findAllById(
+                        assignmentsById.values().stream()
+                                .map(TeamAssignment::getReportId)
+                                .filter(id -> id != null && id > 0)
+                                .collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(EmergencyReport::getReportId, Function.identity()));
+        Map<Long, String> userNames = resolveUserNames(
+                pendingRequests.stream()
+                        .map(ApprovalRequest::getRequestedBy)
+                        .filter(id -> id != null && id > 0)
+                        .collect(Collectors.toCollection(LinkedHashSet::new))
+        );
+
+        return pendingRequests.stream()
+                .map(request -> {
+                    TeamAssignment assignment = assignmentsById.get(request.getReferenceId());
+                    if (assignment == null) {
+                        return null;
+                    }
+
+                    RescueTeam team = teamsById.get(assignment.getTeamId());
+                    EmergencyReport report = reportsById.get(assignment.getReportId());
+                    return toAssignmentResponse(assignment, request, team, report, userNames);
+                })
+                .filter(java.util.Objects::nonNull)
+                .toList();
     }
 
     private List<RescueTeam> loadTeams(String type, String status) {
@@ -205,16 +255,19 @@ public class TeamService {
                 ));
     }
 
-    private TeamAssignmentResponse toAssignmentResponse(TeamAssignment assignment, ApprovalRequest approvalRequest) {
-        RescueTeam team = teamRepository.findById(assignment.getTeamId())
-                .orElseThrow(() -> new ResourceNotFoundException("Rescue team not found"));
-        EmergencyReport report = emergencyRepository.findById(assignment.getReportId())
-                .orElseThrow(() -> new ResourceNotFoundException("Emergency report not found"));
-
+    private TeamAssignmentResponse toAssignmentResponse(TeamAssignment assignment,
+                                                        ApprovalRequest approvalRequest,
+                                                        RescueTeam team,
+                                                        EmergencyReport report,
+                                                        Map<Long, String> userNames) {
         return TeamAssignmentResponse.builder()
                 .assignmentId(assignment.getAssignmentId())
                 .approvalId(approvalRequest.getRequestId())
                 .approvalStatus(approvalRequest.getStatus())
+                .requestedBy(approvalRequest.getRequestedBy())
+                .requesterName(userNames.get(approvalRequest.getRequestedBy()))
+                .requestedAt(approvalRequest.getRequestedAt())
+                .reviewedAt(approvalRequest.getReviewedAt())
                 .teamId(team.getTeamId())
                 .teamName(team.getTeamName())
                 .teamType(team.getTeamType())
@@ -227,6 +280,18 @@ public class TeamService {
                 .assignedAt(assignment.getAssignedAt())
                 .completedAt(assignment.getCompletedAt())
                 .build();
+    }
+
+    private Map<Long, String> resolveUserNames(Set<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+
+        return userRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(
+                        User::getUserId,
+                        user -> StringUtils.hasText(user.getFullName()) ? user.getFullName() : user.getUsername()
+                ));
     }
 
     private void validateTransition(String currentStatus, String nextStatus) {

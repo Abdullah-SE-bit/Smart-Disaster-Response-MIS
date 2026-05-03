@@ -15,6 +15,10 @@ public class TeamAssignmentResponse {
     private Long assignmentId;
     private Long approvalId;
     private String approvalStatus;
+    private Long requestedBy;
+    private String requesterName;
+    private LocalDateTime requestedAt;
+    private LocalDateTime reviewedAt;
     private Long teamId;
     private String teamName;
     private String teamType;

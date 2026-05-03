@@ -83,7 +83,7 @@ public class EmergencyService {
 
     @Transactional
     public EmergencyReportResponse updateStatus(Long reportId, String newStatus, Long userId) {
-        EmergencyReport report = emergencyRepository.findById(reportId)
+        EmergencyReport report = emergencyRepository.findByIdForUpdate(reportId)
                 .orElseThrow(() -> new ResourceNotFoundException("Emergency report not found"));
 
         String currentStatus = report.getStatus();

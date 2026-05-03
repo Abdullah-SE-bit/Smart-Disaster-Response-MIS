@@ -44,6 +44,12 @@ public class TeamController {
                 .body(teamService.requestTeamAssignment(request.getTeamId(), request.getReportId(), userId));
     }
 
+    @GetMapping("/requests/pending")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<TeamAssignmentResponse>> getPendingTeamRequests() {
+        return ResponseEntity.ok(teamService.getPendingAssignmentRequests());
+    }
+
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAnyRole('FIELD_OFFICER','OPERATOR','ADMIN')")
     public ResponseEntity<TeamResponse> updateTeamStatus(@PathVariable Long id,

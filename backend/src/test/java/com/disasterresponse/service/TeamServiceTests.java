@@ -6,10 +6,12 @@ import com.disasterresponse.model.ApprovalRequest;
 import com.disasterresponse.model.EmergencyReport;
 import com.disasterresponse.model.RescueTeam;
 import com.disasterresponse.model.TeamAssignment;
+import com.disasterresponse.model.User;
 import com.disasterresponse.repository.ApprovalRepository;
 import com.disasterresponse.repository.EmergencyRepository;
 import com.disasterresponse.repository.TeamAssignmentRepository;
 import com.disasterresponse.repository.TeamRepository;
+import com.disasterresponse.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyIterable;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -45,6 +48,9 @@ class TeamServiceTests {
 
     @Mock
     private ApprovalRepository approvalRepository;
+
+    @Mock
+    private UserRepository userRepository;
 
     @Mock
     private AuditService auditService;
@@ -119,24 +125,30 @@ class TeamServiceTests {
 
         when(teamRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(team));
         when(emergencyRepository.findById(12L)).thenReturn(Optional.of(report));
+        when(assignmentRepository.findFirstByTeamIdAndStatusInOrderByAssignedAtDesc(org.mockito.ArgumentMatchers.eq(3L), anyCollection()))
+                .thenReturn(Optional.empty());
+        when(assignmentRepository.findFirstByTeamIdAndStatusIsNullOrderByAssignedAtDesc(3L))
+                .thenReturn(Optional.empty());
         when(assignmentRepository.save(any(TeamAssignment.class))).thenReturn(persistedAssignment);
-        when(teamRepository.saveAndFlush(any(RescueTeam.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(approvalService.createApprovalRequest("TEAM_DEPLOYMENT", 44L, 8L)).thenReturn(ApprovalRequest.builder()
                 .requestId(77L)
                 .requestType("TEAM_DEPLOYMENT")
                 .referenceId(44L)
                 .status("PENDING")
                 .requestedBy(8L)
+                .requestedAt(LocalDateTime.of(2026, 5, 3, 12, 0))
                 .build());
-        when(assignmentRepository.findById(44L)).thenReturn(Optional.of(persistedAssignment));
-        when(teamRepository.findById(3L)).thenReturn(Optional.of(team));
+        when(userRepository.findAllById(anyIterable())).thenReturn(List.of(
+                User.builder().userId(8L).fullName("Ayesha Siddiqui").username("asiddiqui").build()
+        ));
 
         TeamAssignmentResponse response = teamService.requestTeamAssignment(3L, 12L, 8L);
 
         assertThat(response.getAssignmentId()).isEqualTo(44L);
         assertThat(response.getApprovalId()).isEqualTo(77L);
-        assertThat(response.getTeamStatus()).isEqualTo("ASSIGNED");
-        verify(auditService).logAction(8L, "ASSIGN_TEAM", "TeamAssignments", 44L);
+        assertThat(response.getTeamStatus()).isEqualTo("AVAILABLE");
+        assertThat(response.getApprovalStatus()).isEqualTo("PENDING");
+        verify(auditService, never()).logAction(8L, "ASSIGN_TEAM", "TeamAssignments", 44L);
     }
 
     @Test

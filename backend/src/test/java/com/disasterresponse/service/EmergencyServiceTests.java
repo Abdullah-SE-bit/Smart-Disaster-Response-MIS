@@ -92,7 +92,7 @@ class EmergencyServiceTests {
     void updateStatusPersistsValidTransitionAndWritesAuditContext() {
         EmergencyReport report = buildReport(22L, "FIRE", "MEDIUM", "PENDING", 4L, LocalDateTime.of(2026, 4, 30, 11, 0));
 
-        when(emergencyRepository.findById(22L)).thenReturn(Optional.of(report));
+        when(emergencyRepository.findByIdForUpdate(22L)).thenReturn(Optional.of(report));
         when(emergencyRepository.save(any(EmergencyReport.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(userRepository.findAllById(anyIterable()))
                 .thenReturn(List.of(User.builder().userId(4L).fullName("Usman Ali").username("uali").build()));
