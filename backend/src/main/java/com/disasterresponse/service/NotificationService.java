@@ -21,6 +21,9 @@ public class NotificationService {
 
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
 
+    @Value("${app.mail.enabled:false}")
+    private boolean mailEnabled;
+
     @Value("${app.mail.from:no-reply@drdb.local}")
     private String fromAddress;
 
@@ -42,6 +45,14 @@ public class NotificationService {
     }
 
     public NotificationResult notifyTemporaryPassword(String email, String username, String tempPassword) {
+        if (!mailEnabled) {
+            log.info("SMTP delivery is disabled. Temporary password for {} must be shared manually.", email);
+            return new NotificationResult(
+                    false,
+                    "SMTP delivery is disabled. Share this temporary password manually with the user: " + tempPassword
+            );
+        }
+
         JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
         if (mailSender == null) {
             throw new IllegalStateException(

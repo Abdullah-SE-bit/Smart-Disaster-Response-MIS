@@ -222,7 +222,7 @@ function UserManagement() {
               />
               <div style={{ marginTop: 8, color: '#64748b', fontSize: 13, lineHeight: 1.5 }}>
                 If provided, it must be at least 8 characters long and include a number. If left blank, the backend
-                generates one and sends it through the configured SMTP mailbox.
+                generates one and returns it so you can share it manually while SMTP is disabled.
               </div>
             </label>
           )}

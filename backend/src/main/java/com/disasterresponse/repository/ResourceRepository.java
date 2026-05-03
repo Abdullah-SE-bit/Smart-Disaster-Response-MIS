@@ -10,15 +10,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/** UC-10 to UC-14 — uses idx_resource_type */
+/** UC-10 to UC-14 - uses idx_resource_type */
 @Repository
 public interface ResourceRepository extends JpaRepository<Resource, Long> {
     List<Resource> findByWarehouseId(Long warehouseId);
     List<Resource> findByResourceType(String resourceType);
     List<Resource> findByWarehouseIdAndResourceType(Long warehouseId, String resourceType);
 
-    /** Returns all resources where quantity is at or below threshold — powers vw_LowStockResources logic */
-    @Query("SELECT r FROM Resource r WHERE r.quantity <= r.thresholdLevel")
+    @Query(value = "SELECT resource_id, resource_type, quantity, threshold_level, warehouse_id FROM dbo.vw_LowStockResources",
+           nativeQuery = true)
     List<Resource> findLowStockResources();
 
     @Modifying

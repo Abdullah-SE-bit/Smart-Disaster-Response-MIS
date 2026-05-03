@@ -1,12 +1,16 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import IncidentsDashboard from './IncidentsDashboard';
 import ReportDetail from './ReportDetail';
 import ReportForm from './ReportForm';
 
-function EmergencyWorkspace({ eyebrow, title, description, showForm = false, allowStatusUpdates = true }) {
+function EmergencyWorkspace({ eyebrow, title, description, showForm = false, allowStatusUpdates = true, onSelectionChange }) {
   const [selectedReport, setSelectedReport] = useState(null);
   const [selectedReportId, setSelectedReportId] = useState(null);
   const [refreshToken, setRefreshToken] = useState(0);
+
+  useEffect(() => {
+    onSelectionChange?.(selectedReport);
+  }, [selectedReport, onSelectionChange]);
 
   const handleSubmitted = (report) => {
     setSelectedReport(report);

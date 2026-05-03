@@ -39,3 +39,7 @@ node_modules/
 db.properties
 local.properties
 frontend/.env.local
+
+### Local dev runtime logs ###
+backend-server*.log
+frontend/frontend-server*.log

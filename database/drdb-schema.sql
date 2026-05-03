@@ -189,7 +189,7 @@ BEGIN
         approved_by BIGINT NULL,
         requested_at DATETIME2 NOT NULL CONSTRAINT DF_ResourceAllocations_RequestedAt DEFAULT (SYSDATETIME()),
         CONSTRAINT PK_ResourceAllocations PRIMARY KEY (allocation_id),
-        CONSTRAINT CK_ResourceAllocations_Status CHECK (status IN ('PENDING', 'APPROVED', 'DISPATCHED')),
+        CONSTRAINT CK_ResourceAllocations_Status CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'DISPATCHED')),
         CONSTRAINT CK_ResourceAllocations_Dispatched CHECK (quantity_dispatched >= 0),
         CONSTRAINT CK_ResourceAllocations_Consumed CHECK (quantity_consumed >= 0),
         CONSTRAINT FK_ResourceAllocations_Resources FOREIGN KEY (resource_id) REFERENCES dbo.Resources(resource_id),
@@ -479,5 +479,119 @@ BEGIN
         CONSTRAINT PK_TokenBlacklist PRIMARY KEY (token_id),
         CONSTRAINT UQ_TokenBlacklist_Token UNIQUE (token)
     );
+END;
+GO
+
+IF OBJECT_ID(N'dbo.ResourceAllocations', N'U') IS NOT NULL
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM sys.check_constraints
+        WHERE name = N'CK_ResourceAllocations_Status'
+          AND parent_object_id = OBJECT_ID(N'dbo.ResourceAllocations')
+    )
+    BEGIN
+        ALTER TABLE dbo.ResourceAllocations
+            DROP CONSTRAINT CK_ResourceAllocations_Status;
+    END;
+
+    ALTER TABLE dbo.ResourceAllocations WITH CHECK
+        ADD CONSTRAINT CK_ResourceAllocations_Status
+            CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'DISPATCHED'));
+END;
+GO
+
+CREATE OR ALTER VIEW dbo.vw_LowStockResources
+AS
+SELECT
+    r.resource_id,
+    r.resource_type,
+    r.quantity,
+    r.threshold_level,
+    r.warehouse_id
+FROM dbo.Resources AS r
+WHERE r.quantity <= r.threshold_level;
+GO
+
+CREATE OR ALTER TRIGGER dbo.trg_UpdateResourceAfterAllocation
+ON dbo.ResourceAllocations
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT UPDATE(status)
+    BEGIN
+        RETURN;
+    END;
+
+    DECLARE @DispatchChanges TABLE (
+        resource_id BIGINT NOT NULL,
+        quantity_dispatched INT NOT NULL,
+        approved_by BIGINT NULL
+    );
+
+    INSERT INTO @DispatchChanges (resource_id, quantity_dispatched, approved_by)
+    SELECT
+        i.resource_id,
+        i.quantity_dispatched,
+        i.approved_by
+    FROM inserted AS i
+    INNER JOIN deleted AS d
+        ON d.allocation_id = i.allocation_id
+    WHERE i.status = 'DISPATCHED'
+      AND ISNULL(d.status, '') <> 'DISPATCHED';
+
+    IF NOT EXISTS (SELECT 1 FROM @DispatchChanges)
+    BEGIN
+        RETURN;
+    END;
+
+    IF EXISTS (
+        SELECT 1
+        FROM dbo.Resources AS r
+        INNER JOIN (
+            SELECT
+                resource_id,
+                SUM(quantity_dispatched) AS total_dispatched
+            FROM @DispatchChanges
+            GROUP BY resource_id
+        ) AS dc
+            ON dc.resource_id = r.resource_id
+        WHERE r.quantity - dc.total_dispatched < 0
+    )
+    BEGIN
+        THROW 50001, 'Dispatch would reduce resource quantity below zero.', 1;
+    END;
+
+    UPDATE r
+    SET r.quantity = r.quantity - dc.total_dispatched
+    FROM dbo.Resources AS r
+    INNER JOIN (
+        SELECT
+            resource_id,
+            SUM(quantity_dispatched) AS total_dispatched
+        FROM @DispatchChanges
+        GROUP BY resource_id
+    ) AS dc
+        ON dc.resource_id = r.resource_id;
+
+    INSERT INTO dbo.AuditLog (user_id, action, table_affected, record_id, timestamp)
+    SELECT
+        dc.approved_by,
+        'LOW_STOCK_ALERT',
+        'Resources',
+        r.resource_id,
+        SYSDATETIME()
+    FROM (
+        SELECT
+            resource_id,
+            MAX(approved_by) AS approved_by
+        FROM @DispatchChanges
+        GROUP BY resource_id
+    ) AS dc
+    INNER JOIN dbo.Resources AS r
+        ON r.resource_id = dc.resource_id
+    WHERE r.quantity <= r.threshold_level;
 END;
 GO

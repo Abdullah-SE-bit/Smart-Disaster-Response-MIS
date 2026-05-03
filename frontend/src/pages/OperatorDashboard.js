@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import EmergencyWorkspace from '../components/emergency/EmergencyWorkspace';
 import Navbar from '../components/common/Navbar';
 import TeamList from '../components/teams/TeamList';
@@ -7,8 +7,9 @@ import HospitalCapacityView from '../components/hospitals/HospitalCapacityView';
 import AdmitPatientModal from '../components/hospitals/AdmitPatientModal';
 import RequestAllocationForm from '../components/resources/RequestAllocationForm';
 
-/** Emergency Operator Dashboard - UC-04 to UC-08, UC-11, UC-15, UC-16 */
 function OperatorDashboard() {
+  const [selectedReport, setSelectedReport] = useState(null);
+
   return (
     <div style={{ minHeight: '100vh', background: '#f8fafc' }}>
       <Navbar />
@@ -19,6 +20,7 @@ function OperatorDashboard() {
           title="Emergency reporting and incident control"
           description="Submit new incidents, review the live incident board, and advance each report through the allowed status path without leaving the operator workflow."
           showForm
+          onSelectionChange={setSelectedReport}
         />
 
         <section style={{ marginTop: 24 }}>
@@ -34,7 +36,7 @@ function OperatorDashboard() {
             <AssignTeamModal />
             <HospitalCapacityView />
             <AdmitPatientModal />
-            <RequestAllocationForm />
+            <RequestAllocationForm selectedReport={selectedReport} />
           </div>
         </section>
       </main>

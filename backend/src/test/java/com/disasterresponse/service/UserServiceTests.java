@@ -15,9 +15,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -59,16 +57,20 @@ class UserServiceTests {
     }
 
     @Test
-    void createUserFailsWhenEmailDeliveryFails() {
+    void createUserReturnsManualHandoffMessageWhenSmtpIsDisabled() {
         CreateUserRequest request = buildCreateUserRequest("TempPass9!");
         stubUserCreationPersistence("TempPass9!");
-        doThrow(new IllegalStateException("Email delivery is not configured."))
-                .when(notificationService)
-                .notifyTemporaryPassword("jane@drdb.local", "jane", "TempPass9!");
+        when(notificationService.notifyTemporaryPassword("jane@drdb.local", "jane", "TempPass9!"))
+                .thenReturn(new NotificationService.NotificationResult(
+                        false,
+                        "SMTP delivery is disabled. Share this temporary password manually with the user: TempPass9!"
+                ));
 
-        assertThatThrownBy(() -> userService.createUser(request, 7L))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Email delivery");
+        CreateUserResponse response = userService.createUser(request, 7L);
+
+        assertThat(response.isWelcomeEmailSent()).isFalse();
+        assertThat(response.getOnboardingMessage()).contains("manual").contains("TempPass9!");
+        verify(auditService).logAction(7L, "CREATE_USER", "Users", 42L);
     }
 
     private CreateUserRequest buildCreateUserRequest(String temporaryPassword) {
