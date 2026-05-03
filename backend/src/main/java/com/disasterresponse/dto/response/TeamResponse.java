@@ -1,9 +1,16 @@
 package com.disasterresponse.dto.response;
 
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
-/** UC-07, UC-08, UC-09 */
+import java.time.LocalDateTime;
+
 @Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class TeamResponse {
     private Long teamId;
     private String teamName;
@@ -11,4 +18,9 @@ public class TeamResponse {
     private String currentLocation;
     private String status;
     private Long activeAssignmentId;
+    private String activeAssignmentStatus;
+    private Long activeReportId;
+    private String activeReportLocation;
+    private LocalDateTime assignedAt;
+    private LocalDateTime completedAt;
 }

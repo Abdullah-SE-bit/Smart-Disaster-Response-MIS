@@ -2,8 +2,8 @@ package com.disasterresponse.controller;
 
 import com.disasterresponse.dto.request.AssignTeamRequest;
 import com.disasterresponse.dto.request.UpdateStatusRequest;
-import com.disasterresponse.model.RescueTeam;
-import com.disasterresponse.model.TeamAssignment;
+import com.disasterresponse.dto.response.TeamAssignmentResponse;
+import com.disasterresponse.dto.response.TeamResponse;
 import com.disasterresponse.security.SecurityContextHelper;
 import com.disasterresponse.service.TeamService;
 import jakarta.validation.Valid;
@@ -29,8 +29,8 @@ public class TeamController {
     private final SecurityContextHelper securityContextHelper;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OPERATOR','ADMIN')")
-    public ResponseEntity<List<RescueTeam>> getTeams(
+    @PreAuthorize("hasAnyRole('OPERATOR','FIELD_OFFICER','ADMIN')")
+    public ResponseEntity<List<TeamResponse>> getTeams(
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String status) {
         return ResponseEntity.ok(teamService.getTeams(type, status));
@@ -38,7 +38,7 @@ public class TeamController {
 
     @PostMapping("/assign")
     @PreAuthorize("hasAnyRole('OPERATOR','ADMIN')")
-    public ResponseEntity<TeamAssignment> assignTeam(@Valid @RequestBody AssignTeamRequest request) {
+    public ResponseEntity<TeamAssignmentResponse> assignTeam(@Valid @RequestBody AssignTeamRequest request) {
         Long userId = securityContextHelper.getCurrentUserId();
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(teamService.requestTeamAssignment(request.getTeamId(), request.getReportId(), userId));
@@ -46,8 +46,8 @@ public class TeamController {
 
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAnyRole('FIELD_OFFICER','OPERATOR','ADMIN')")
-    public ResponseEntity<RescueTeam> updateTeamStatus(@PathVariable Long id,
-                                                        @Valid @RequestBody UpdateStatusRequest request) {
+    public ResponseEntity<TeamResponse> updateTeamStatus(@PathVariable Long id,
+                                                         @Valid @RequestBody UpdateStatusRequest request) {
         Long userId = securityContextHelper.getCurrentUserId();
         return ResponseEntity.ok(teamService.updateTeamStatus(id, request.getNewStatus(), userId));
     }

@@ -272,6 +272,7 @@ BEGIN
         hospital_id BIGINT NOT NULL,
         report_id BIGINT NOT NULL,
         admitted_at DATETIME2 NOT NULL CONSTRAINT DF_PatientAdmissions_AdmittedAt DEFAULT (SYSDATETIME()),
+        discharged_at DATETIME2 NULL,
         is_critical BIT NOT NULL CONSTRAINT DF_PatientAdmissions_IsCritical DEFAULT (0),
         status VARCHAR(50) NOT NULL CONSTRAINT DF_PatientAdmissions_Status DEFAULT ('ADMITTED'),
         CONSTRAINT PK_PatientAdmissions PRIMARY KEY (admission_id),
@@ -593,5 +594,60 @@ BEGIN
     INNER JOIN dbo.Resources AS r
         ON r.resource_id = dc.resource_id
     WHERE r.quantity <= r.threshold_level;
+END;
+GO
+
+IF OBJECT_ID(N'dbo.PatientAdmissions', N'U') IS NOT NULL
+BEGIN
+    IF COL_LENGTH(N'dbo.PatientAdmissions', N'discharged_at') IS NULL
+    BEGIN
+        ALTER TABLE dbo.PatientAdmissions
+            ADD discharged_at DATETIME2 NULL;
+    END;
+END;
+GO
+
+CREATE OR ALTER TRIGGER dbo.trg_UpdateTeamStatus
+ON dbo.TeamAssignments
+AFTER INSERT, UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT UPDATE(status)
+    BEGIN
+        RETURN;
+    END;
+
+    UPDATE rt
+    SET rt.status = i.status
+    FROM dbo.RescueTeams AS rt
+    INNER JOIN inserted AS i
+        ON i.team_id = rt.team_id
+    WHERE i.status IN ('ASSIGNED', 'BUSY', 'COMPLETED');
+END;
+GO
+
+CREATE OR ALTER TRIGGER dbo.trg_ResetTeamOnComplete
+ON dbo.RescueTeams
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT UPDATE(status)
+    BEGIN
+        RETURN;
+    END;
+
+    UPDATE rt
+    SET rt.status = 'AVAILABLE'
+    FROM dbo.RescueTeams AS rt
+    INNER JOIN inserted AS i
+        ON i.team_id = rt.team_id
+    INNER JOIN deleted AS d
+        ON d.team_id = i.team_id
+    WHERE i.status = 'COMPLETED'
+      AND ISNULL(d.status, '') <> 'COMPLETED';
 END;
 GO

@@ -5,10 +5,13 @@ import TeamList from '../components/teams/TeamList';
 import AssignTeamModal from '../components/teams/AssignTeamModal';
 import HospitalCapacityView from '../components/hospitals/HospitalCapacityView';
 import AdmitPatientModal from '../components/hospitals/AdmitPatientModal';
+import DischargeButton from '../components/hospitals/DischargeButton';
 import RequestAllocationForm from '../components/resources/RequestAllocationForm';
 
 function OperatorDashboard() {
   const [selectedReport, setSelectedReport] = useState(null);
+  const [teamRefreshToken, setTeamRefreshToken] = useState(0);
+  const [hospitalRefreshToken, setHospitalRefreshToken] = useState(0);
 
   return (
     <div style={{ minHeight: '100vh', background: '#f8fafc' }}>
@@ -32,10 +35,20 @@ function OperatorDashboard() {
           </div>
 
           <div style={{ display: 'grid', gap: 24 }}>
-            <TeamList />
-            <AssignTeamModal />
-            <HospitalCapacityView />
-            <AdmitPatientModal />
+            <TeamList refreshToken={teamRefreshToken} />
+            <AssignTeamModal
+              selectedReport={selectedReport}
+              onChanged={() => setTeamRefreshToken((current) => current + 1)}
+            />
+            <HospitalCapacityView refreshToken={hospitalRefreshToken} />
+            <AdmitPatientModal
+              selectedReport={selectedReport}
+              onChanged={() => setHospitalRefreshToken((current) => current + 1)}
+            />
+            <DischargeButton
+              refreshToken={hospitalRefreshToken}
+              onChanged={() => setHospitalRefreshToken((current) => current + 1)}
+            />
             <RequestAllocationForm selectedReport={selectedReport} />
           </div>
         </section>

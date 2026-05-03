@@ -63,3 +63,55 @@ FROM dbo.ApprovalRequests
 WHERE request_type = 'RESOURCE_DISPATCH'
 ORDER BY requested_at DESC, request_id DESC;
 GO
+
+-- Rescue team and hospital coordination smoke checks
+SELECT TOP (20)
+    team_id,
+    team_name,
+    team_type,
+    current_location,
+    status,
+    created_at
+FROM dbo.RescueTeams
+ORDER BY
+    CASE status
+        WHEN 'AVAILABLE' THEN 0
+        WHEN 'ASSIGNED' THEN 1
+        WHEN 'BUSY' THEN 2
+        ELSE 3
+    END,
+    team_id;
+GO
+
+SELECT TOP (20)
+    assignment_id,
+    team_id,
+    report_id,
+    assigned_at,
+    completed_at,
+    status
+FROM dbo.TeamAssignments
+ORDER BY assigned_at DESC, assignment_id DESC;
+GO
+
+SELECT TOP (20)
+    hospital_id,
+    name,
+    location,
+    total_beds,
+    available_beds
+FROM dbo.Hospitals
+ORDER BY available_beds DESC, hospital_id;
+GO
+
+SELECT TOP (20)
+    admission_id,
+    hospital_id,
+    report_id,
+    admitted_at,
+    discharged_at,
+    is_critical,
+    status
+FROM dbo.PatientAdmissions
+ORDER BY admitted_at DESC, admission_id DESC;
+GO

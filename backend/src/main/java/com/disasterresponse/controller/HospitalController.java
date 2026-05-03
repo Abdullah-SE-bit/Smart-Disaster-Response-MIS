@@ -1,8 +1,8 @@
 package com.disasterresponse.controller;
 
 import com.disasterresponse.dto.request.AdmitPatientRequest;
-import com.disasterresponse.model.Hospital;
-import com.disasterresponse.model.PatientAdmission;
+import com.disasterresponse.dto.response.HospitalCapacityResponse;
+import com.disasterresponse.dto.response.PatientAdmissionResponse;
 import com.disasterresponse.security.SecurityContextHelper;
 import com.disasterresponse.service.HospitalService;
 import jakarta.validation.Valid;
@@ -29,21 +29,28 @@ public class HospitalController {
 
     @GetMapping
     @PreAuthorize("hasAnyRole('OPERATOR','ADMIN')")
-    public ResponseEntity<List<Hospital>> getHospitals(
-            @RequestParam(required = false) String location) {
+    public ResponseEntity<List<HospitalCapacityResponse>> getHospitals(@RequestParam(required = false) String location) {
         return ResponseEntity.ok(hospitalService.getAllHospitals(location));
+    }
+
+    @GetMapping("/admissions")
+    @PreAuthorize("hasAnyRole('OPERATOR','ADMIN')")
+    public ResponseEntity<List<PatientAdmissionResponse>> getAdmissions(
+            @RequestParam(required = false) Long hospitalId,
+            @RequestParam(required = false) String status) {
+        return ResponseEntity.ok(hospitalService.getAdmissions(hospitalId, status));
     }
 
     @PostMapping("/admit")
     @PreAuthorize("hasAnyRole('OPERATOR','ADMIN')")
-    public ResponseEntity<PatientAdmission> admitPatient(@Valid @RequestBody AdmitPatientRequest request) {
+    public ResponseEntity<PatientAdmissionResponse> admitPatient(@Valid @RequestBody AdmitPatientRequest request) {
         Long userId = securityContextHelper.getCurrentUserId();
         return ResponseEntity.status(HttpStatus.CREATED).body(hospitalService.admitPatient(request, userId));
     }
 
     @PutMapping("/discharge/{admissionId}")
     @PreAuthorize("hasAnyRole('OPERATOR','ADMIN')")
-    public ResponseEntity<PatientAdmission> dischargePatient(@PathVariable Long admissionId) {
+    public ResponseEntity<PatientAdmissionResponse> dischargePatient(@PathVariable Long admissionId) {
         Long userId = securityContextHelper.getCurrentUserId();
         return ResponseEntity.ok(hospitalService.dischargePatient(admissionId, userId));
     }

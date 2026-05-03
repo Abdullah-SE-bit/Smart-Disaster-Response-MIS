@@ -2,16 +2,20 @@ package com.disasterresponse.model;
 
 import jakarta.persistence.*;
 import lombok.*;
+
 import java.time.LocalDateTime;
 
 /**
- * Patient admission record — UC-16, UC-17.
+ * Patient admission record - UC-16, UC-17.
  * Linked to a disaster report and a hospital.
  * Admission and bed-count update are wrapped in one ACID transaction.
  */
 @Entity
 @Table(name = "PatientAdmissions")
-@Data @NoArgsConstructor @AllArgsConstructor @Builder
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class PatientAdmission {
 
     @Id
@@ -20,20 +24,25 @@ public class PatientAdmission {
     private Long admissionId;
 
     @Column(name = "hospital_id", nullable = false)
-    private Long hospitalId; // FK → Hospitals
+    private Long hospitalId;
 
     @Column(name = "report_id", nullable = false)
-    private Long reportId; // FK → EmergencyReports
+    private Long reportId;
 
     @Column(name = "admitted_at")
     private LocalDateTime admittedAt;
+
+    @Column(name = "discharged_at")
+    private LocalDateTime dischargedAt;
 
     @Column(name = "is_critical")
     private boolean isCritical = false;
 
     @Column(nullable = false, length = 50)
-    private String status = "ADMITTED"; // ADMITTED | DISCHARGED
+    private String status = "ADMITTED";
 
     @PrePersist
-    protected void onCreate() { this.admittedAt = LocalDateTime.now(); }
+    protected void onCreate() {
+        this.admittedAt = LocalDateTime.now();
+    }
 }
