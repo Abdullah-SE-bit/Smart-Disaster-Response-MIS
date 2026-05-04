@@ -1,22 +1,26 @@
 # Copy this file to local.properties in the project root.
 # This file is gitignored so each collaborator can use their own local settings.
 #
-# Default behavior below uses the local SMTP capture service from tools/dev-mail.
-# To send to a real Gmail inbox, replace the SMTP block with Gmail settings and an app password.
+# SMTP is disabled by default in application.properties. Keep it disabled unless
+# the mail workflow is explicitly being tested.
 
 server.port=8081
-spring.mail.host=${SMTP_HOST:localhost}
-spring.mail.port=${SMTP_PORT:1025}
-spring.mail.username=${SMTP_USERNAME:}
-spring.mail.password=${SMTP_PASSWORD:}
-spring.mail.properties.mail.smtp.auth=${SMTP_AUTH:false}
-spring.mail.properties.mail.smtp.starttls.enable=${SMTP_STARTTLS:false}
-spring.mail.properties.mail.smtp.connectiontimeout=5000
-spring.mail.properties.mail.smtp.timeout=5000
-spring.mail.properties.mail.smtp.writetimeout=5000
-app.mail.from=${SMTP_FROM:${spring.mail.username:no-reply@drdb.local}}
 
-# Gmail example:
+# Local SMTP capture example. To use it, remove the mail auto-configuration
+# exclusion from application.properties and set app.mail.enabled=true.
+# spring.mail.host=${SMTP_HOST:localhost}
+# spring.mail.port=${SMTP_PORT:1025}
+# spring.mail.username=${SMTP_USERNAME:}
+# spring.mail.password=${SMTP_PASSWORD:}
+# spring.mail.properties.mail.smtp.auth=${SMTP_AUTH:false}
+# spring.mail.properties.mail.smtp.starttls.enable=${SMTP_STARTTLS:false}
+# spring.mail.properties.mail.smtp.connectiontimeout=5000
+# spring.mail.properties.mail.smtp.timeout=5000
+# spring.mail.properties.mail.smtp.writetimeout=5000
+# app.mail.from=${SMTP_FROM:${spring.mail.username:no-reply@drdb.local}}
+
+# Gmail example. To use it, remove the mail auto-configuration exclusion from
+# application.properties and set app.mail.enabled=true.
 # spring.mail.host=smtp.gmail.com
 # spring.mail.port=587
 # spring.mail.username=your-account@gmail.com
