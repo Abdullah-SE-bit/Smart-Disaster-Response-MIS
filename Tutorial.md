@@ -1,6 +1,6 @@
 # Manual Workflow Testing Tutorial
 
-This document explains how to manually test phases 1 to 4 of the project.
+This document explains how to manually test all six phases of the project.
 
 Covered scope:
 
@@ -8,6 +8,8 @@ Covered scope:
 2. Phase 2: Emergency reporting
 3. Phase 3: Resource management
 4. Phase 4: Rescue team and hospital coordination
+5. Phase 5: Financial management
+6. Phase 6: Approval workflow and MIS reporting & analytics
 
 SMTP is currently disabled. Ignore email delivery. Use known temporary passwords during user creation.
 
@@ -160,6 +162,7 @@ Use separate browser profiles or incognito windows:
 - Window B: operator
 - Window C: warehouse manager
 - Window D: field officer
+- Window E: finance officer (open as needed for Phase 5 and 6 tests)
 
 This makes workflow handoff testing much easier.
 
@@ -404,11 +407,292 @@ Expected result:
 - Admission status becomes `DISCHARGED`
 - `available_beds` increases by 1
 
-## 11. Concurrency Checks
+## 11. Phase 5 Manual Tests
+
+### 11.1 Record a Donation
+
+1. Login as `finance1`.
+2. Open `/finance`.
+3. In "Record donation", fill in:
+   - Amount: `50000`
+   - Source: `Red Crescent`
+   - Link it to the active incident (if optional field present)
+4. Submit.
+
+Expected result:
+
+- Donation is recorded
+- It appears in the financial dashboard summary
+- A pending financial approval request is created
+
+### 11.2 Record an Expense
+
+1. Still as `finance1`, use "Record expense".
+2. Fill in:
+   - Amount: `12000`
+   - Description: `Emergency food procurement`
+   - Category: `OPERATIONS`
+3. Submit.
+
+Expected result:
+
+- Expense is recorded
+- Financial summary updates to reflect the new outgoing amount
+- A pending financial approval request is created
+
+### 11.3 Approve Financial Transactions
+
+1. Login as `admin`.
+2. Open `/admin` (or stay on `/finance` if logged in as admin).
+3. Open the "Financial approvals" section — visible to admin only.
+4. Approve the donation and expense approval requests.
+
+Expected result:
+
+- Transactions move to `approved = true`
+- The approved totals update in the financial dashboard
+
+### 11.4 View Financial Dashboard
+
+1. Login as `finance1`.
+2. Open `/finance` and scroll to "Financial dashboard".
+3. Review total donations, total expenses, and net balance.
+
+Expected result:
+
+- Approved donation amount is reflected in total donations
+- Approved expense amount is reflected in total expenses
+- Net balance = total donations minus total expenses
+
+## 12. Phase 6 Manual Tests — Approval Workflow
+
+The approval workflow (UC-22 to UC-24) is a cross-cutting system. Approval requests are created automatically when operators request resource dispatches, team deployments, or financial transactions. Approvers action them from their respective queues.
+
+### 12.1 Unified Approval Queue (Admin)
+
+1. Login as `admin`.
+2. Open `/admin` and scroll to "Approval queue".
+3. Review pending requests across all modules (resource dispatch, team deployment, financial).
+4. Filter by request type using the dropdown.
+5. Click "Review" on any pending request.
+6. In the modal, inspect the full context (incident, resource/team/transaction details).
+7. Enter remarks and click "Approve" or "Reject".
+
+Expected result:
+
+- The modal shows all relevant context for the request type
+- After approval, the actual action executes (dispatch proceeds, team is assigned, transaction is approved)
+- After rejection, the action is blocked and the requester is notified
+- The request disappears from the pending queue and appears in history
+
+### 12.2 Reject with Remarks
+
+1. Still in the approval queue, click "Review" on another pending request.
+2. Click "Reject" without entering any remarks.
+
+Expected result:
+
+- An inline error prevents submission — remarks are required for rejections
+
+3. Enter a reason in the remarks field and click "Reject".
+
+Expected result:
+
+- Request moves to `REJECTED`
+- Requester's approval history shows the rejection with the remarks
+
+### 12.3 Self-Approval Prevention
+
+1. Create a resource allocation request as `operator1`.
+2. Login as `admin` in another window.
+3. Note the request ID.
+4. Now try using a test where the same user ID would attempt to review their own request.
+
+Expected result:
+
+- Backend returns a `403` error: "You cannot review your own approval request"
+
+### 12.4 View Approval History (UC-24)
+
+#### As Admin
+
+1. Login as `admin`.
+2. Scroll to "Approval history" on `/admin`.
+3. All approval records across all users and types are visible.
+4. Filter by status `REJECTED`.
+
+Expected result:
+
+- Only rejected requests are shown
+
+5. Set a date range to narrow results.
+
+Expected result:
+
+- Records outside the date range are excluded
+
+6. Confirm the table is read-only — there are no edit or delete actions.
+
+#### As Operator
+
+1. Login as `operator1`.
+2. Scroll to "Approval history" on `/operator`.
+
+Expected result:
+
+- Only approval requests submitted by `operator1` are shown
+- Requests submitted by other users are not visible
+
+#### As Warehouse Manager
+
+1. Login as `warehouse1`.
+2. Scroll to "Approval history" on `/warehouse`.
+
+Expected result:
+
+- Resource dispatch records are visible (as approver role for this type)
+- Own submitted requests are also visible
+
+#### As Finance Officer
+
+1. Login as `finance1`.
+2. Scroll to "Approval history" on `/finance`.
+
+Expected result:
+
+- Financial transaction approval records submitted by `finance1` are visible
+
+## 13. Phase 6 Manual Tests — MIS Reporting & Analytics
+
+### 13.1 Incident Statistics Dashboard (UC-25)
+
+1. Login as `admin`.
+2. Open `/admin` and scroll to "Incident statistics dashboard".
+3. Observe the four summary cards (total reports, active, critical, period).
+4. Review the bar chart showing incidents by disaster type.
+5. Review the pie chart showing severity distribution.
+
+Expected result:
+
+- Charts render data from the current month (default period)
+- The bar chart lists FLOOD, EARTHQUAKE, FIRE, and OTHER type counts
+- The pie chart shows CRITICAL, HIGH, MEDIUM, and LOW segments
+
+6. Change the time period to `WEEK` and click "Apply".
+
+Expected result:
+
+- All charts and the location table refresh with data from the last 7 days
+- Summary cards update accordingly
+
+7. Click the `CRITICAL` segment in the pie chart.
+
+Expected result:
+
+- A detail records table appears below the charts
+- Only records with `severity_level = CRITICAL` are shown
+- The table shows report ID, location, type, severity, status, reported-at, and reporter name
+
+8. Click the same segment again to deselect.
+
+Expected result:
+
+- The detail table clears or reloads with all severity levels
+
+9. Login as `operator1` and open `/operator`.
+
+Expected result:
+
+- The same incident statistics panel is visible to operators as well
+
+### 13.2 Resource Utilization Report (UC-26)
+
+1. Login as `warehouse1`.
+2. Open `/warehouse` and scroll to "Resource utilization report".
+3. Review the four summary cards (total dispatched, consumed, surplus, low-stock count).
+4. Review the grouped bar chart comparing dispatched vs consumed per resource type.
+
+Expected result:
+
+- Each resource type has two bars side by side (dispatched and consumed)
+- The chart reflects data from `ResourceAllocations` with status `DISPATCHED`
+
+5. Review the "Surplus & Waste Summary" table.
+
+Expected result:
+
+- Each row shows a resource type with dispatched, consumed, and surplus quantities
+- Surplus is highlighted in amber if non-zero
+
+6. Review the "Low-Stock Alerts" panel.
+
+Expected result:
+
+- Any resource currently below threshold is listed with its current quantity, threshold, and warehouse name
+- If all stock is healthy, a green confirmation message is shown
+
+7. Enter a specific warehouse ID in the filter field and click "Apply".
+
+Expected result:
+
+- All panels refresh to show data for that warehouse only
+
+8. Clear the filter.
+
+Expected result:
+
+- All panels return to showing aggregate data across all warehouses
+
+### 13.3 Response Time Analytics (UC-27)
+
+> Note: This report requires at least one completed team assignment. Run the Phase 4 workflow first to generate data (`ASSIGNED -> BUSY -> COMPLETED`).
+
+1. Login as `admin`.
+2. Open `/admin` and scroll to "Response time analytics".
+3. Review the four summary cards (resolved incidents, avg assign time, avg response time, slowest response).
+
+Expected result:
+
+- Cards reflect averages computed across all completed assignments
+
+4. Review the line chart showing response time trend over time.
+
+Expected result:
+
+- Each point on the chart represents one day's average assign time and total response time
+- Two lines are rendered: "Avg Time-to-Assign" and "Avg Total Response"
+
+5. Review the "Summary Statistics" grid.
+
+Expected result:
+
+- Six metrics are shown: min/max/avg for both time-to-assign and total response time
+
+6. Review the "Top 5 Slowest Incidents" bottleneck table.
+
+Expected result:
+
+- Up to 5 rows are shown, ordered by longest response time
+- The first row has a red rank badge, the second has amber
+- Response time is color-coded: red if over 120 min, amber if over 60 min, green otherwise
+
+7. Filter by team type `MEDICAL` and click "Apply".
+
+Expected result:
+
+- All panels refresh with data scoped to medical team assignments only
+
+8. Filter by `FIRE` and compare the averages.
+
+Expected result:
+
+- Different teams may show different efficiency profiles
+
+## 14. Concurrency Checks
 
 These are worth testing because they were previously faulty.
 
-### 11.1 Report Status Concurrency
+### 14.1 Report Status Concurrency
 
 1. Open the same incident in two browser tabs.
 2. In tab A, update `PENDING -> ACTIVE`.
@@ -419,7 +703,7 @@ Expected result:
 - Tab A succeeds
 - Tab B should fail because the transition is no longer valid
 
-### 11.2 Team Approval Gating
+### 14.2 Team Approval Gating
 
 1. Submit a rescue team deployment request as operator.
 2. Before admin approval, refresh the rescue team list.
@@ -429,7 +713,7 @@ Expected result:
 - Team remains `AVAILABLE`
 - It should not become `ASSIGNED` before approval
 
-### 11.3 Double Discharge Protection
+### 14.3 Double Discharge Protection
 
 1. Open the active admissions screen in two tabs.
 2. Discharge the same admission in tab A.
@@ -441,7 +725,18 @@ Expected result:
 - Second request fails
 - Bed count only increases once
 
-## 12. Optional Database Verification
+### 14.4 Approval Double-Review Protection
+
+1. Open the approval queue in two admin browser tabs.
+2. In tab A, approve a pending request.
+3. In tab B, try to approve the same request immediately after.
+
+Expected result:
+
+- Tab A succeeds and the action executes
+- Tab B returns an error: "Approval request has already been reviewed"
+
+## 15. Optional Database Verification
 
 You can run `database/testing.sql` after the workflow.
 
@@ -455,21 +750,49 @@ SELECT * FROM dbo.TeamAssignments ORDER BY assigned_at DESC;
 SELECT * FROM dbo.PatientAdmissions ORDER BY admitted_at DESC;
 SELECT * FROM dbo.Resources ORDER BY warehouse_id, resource_type;
 SELECT * FROM dbo.Hospitals ORDER BY hospital_id;
+SELECT * FROM dbo.Transactions ORDER BY created_at DESC;
+SELECT * FROM dbo.AuditLog ORDER BY created_at DESC;
 ```
 
-## 13. Expected End State
+MIS reporting verification — confirm the views used by the analytics endpoints return data:
 
-After the full phase 1 to 4 workflow:
+```sql
+-- Used by UC-25 incident statistics
+SELECT disaster_type, COUNT(*) AS count
+FROM dbo.vw_ActiveEmergencies
+GROUP BY disaster_type;
 
-- Admin, operator, warehouse manager, and field officer accounts exist
+-- Used by UC-26 resource utilization
+SELECT * FROM dbo.vw_LowStockResources;
+
+-- Used by UC-27 response time
+SELECT er.report_id,
+       DATEDIFF(minute, er.reported_at, ta.assigned_at) AS time_to_assign,
+       DATEDIFF(minute, er.reported_at, ta.completed_at) AS total_response
+FROM dbo.EmergencyReports AS er
+INNER JOIN dbo.TeamAssignments AS ta ON ta.report_id = er.report_id
+WHERE ta.completed_at IS NOT NULL AND ta.status = 'COMPLETED';
+```
+
+## 16. Expected End State
+
+After the full phase 1 to 6 workflow:
+
+- Admin, operator, warehouse manager, field officer, and finance officer accounts exist
 - One emergency report has moved to `ACTIVE`
 - One resource allocation has moved through `PENDING -> APPROVED -> DISPATCHED`
 - The restocked resource quantity is higher than after dispatch
 - One team deployment request has been approved
 - The assigned team has gone through `ASSIGNED -> BUSY -> COMPLETED -> AVAILABLE`
 - One patient admission has gone through `ADMITTED -> DISCHARGED`
+- One donation and one expense have been recorded and approved as financial transactions
+- Multiple approval requests exist across types: `RESOURCE_DISPATCH`, `TEAM_DEPLOYMENT`, `FINANCIAL`
+- The approval history table shows `APPROVED` and `REJECTED` records across all roles
+- The incident statistics dashboard renders bar and pie charts with real data
+- The resource utilization report shows dispatched vs consumed with low-stock status
+- The response time analytics report shows at least one completed incident in the bottleneck table
 
-## 14. Cleanup
+## 17. Cleanup
 
 If you want to reset only workflow data while keeping users:
 
@@ -480,6 +803,7 @@ DELETE FROM dbo.PatientAdmissions;
 DELETE FROM dbo.TeamAssignments;
 DELETE FROM dbo.ResourceAllocations;
 DELETE FROM dbo.ApprovalRequests;
+DELETE FROM dbo.Transactions;
 DELETE FROM dbo.EmergencyReports;
 GO
 ```

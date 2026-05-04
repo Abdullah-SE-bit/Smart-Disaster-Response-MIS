@@ -7,10 +7,12 @@ import HospitalCapacityView from '../components/hospitals/HospitalCapacityView';
 import AdmitPatientModal from '../components/hospitals/AdmitPatientModal';
 import DischargeButton from '../components/hospitals/DischargeButton';
 import RequestAllocationForm from '../components/resources/RequestAllocationForm';
+import ApprovalHistory from '../components/approvals/ApprovalHistory';
+import IncidentStatistics from '../components/reports/IncidentStatistics';
 
 function OperatorDashboard() {
-  const [selectedReport, setSelectedReport] = useState(null);
-  const [teamRefreshToken, setTeamRefreshToken] = useState(0);
+  const [selectedReport, setSelectedReport]   = useState(null);
+  const [teamRefreshToken, setTeamRefreshToken]         = useState(0);
   const [hospitalRefreshToken, setHospitalRefreshToken] = useState(0);
 
   return (
@@ -28,33 +30,46 @@ function OperatorDashboard() {
 
         <section style={{ marginTop: 24 }}>
           <div style={{ marginBottom: 14 }}>
-            <div style={{ fontSize: 12, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#1d4ed8' }}>
-              Connected workflows
-            </div>
-            <h3 style={{ margin: '10px 0 8px', fontSize: 28, color: '#0f172a' }}>Operational follow-through</h3>
+            <div style={eyebrowStyle}>Connected workflows</div>
+            <h3 style={{ margin: '10px 0 8px', fontSize: 28, color: '#0f172a' }}>
+              Operational follow-through
+            </h3>
           </div>
 
           <div style={{ display: 'grid', gap: 24 }}>
             <TeamList refreshToken={teamRefreshToken} />
             <AssignTeamModal
               selectedReport={selectedReport}
-              onChanged={() => setTeamRefreshToken((current) => current + 1)}
+              onChanged={() => setTeamRefreshToken((c) => c + 1)}
             />
             <HospitalCapacityView refreshToken={hospitalRefreshToken} />
             <AdmitPatientModal
               selectedReport={selectedReport}
-              onChanged={() => setHospitalRefreshToken((current) => current + 1)}
+              onChanged={() => setHospitalRefreshToken((c) => c + 1)}
             />
             <DischargeButton
               refreshToken={hospitalRefreshToken}
-              onChanged={() => setHospitalRefreshToken((current) => current + 1)}
+              onChanged={() => setHospitalRefreshToken((c) => c + 1)}
             />
             <RequestAllocationForm selectedReport={selectedReport} />
+
+            {/* UC-25: Incident statistics — Operators have read access */}
+            <IncidentStatistics />
+
+            {/* UC-24: Approval history — Operators see only their own submitted requests */}
+            <ApprovalHistory />
           </div>
         </section>
       </main>
     </div>
   );
 }
+
+const eyebrowStyle = {
+  fontSize: 12,
+  letterSpacing: '0.14em',
+  textTransform: 'uppercase',
+  color: '#1d4ed8'
+};
 
 export default OperatorDashboard;

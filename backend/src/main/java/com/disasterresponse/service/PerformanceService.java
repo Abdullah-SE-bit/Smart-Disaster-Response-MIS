@@ -19,7 +19,6 @@ public class PerformanceService {
 
     private volatile PerformanceReportResponse lastBenchmark;
 
-    @Transactional(readOnly = true)
     public synchronized PerformanceReportResponse getLatestBenchmark() {
         if (lastBenchmark == null) {
             lastBenchmark = executeBenchmark();
@@ -27,7 +26,6 @@ public class PerformanceService {
         return lastBenchmark;
     }
 
-    @Transactional(readOnly = true)
     public synchronized PerformanceReportResponse runPerformanceBenchmarks() {
         lastBenchmark = executeBenchmark();
         return lastBenchmark;

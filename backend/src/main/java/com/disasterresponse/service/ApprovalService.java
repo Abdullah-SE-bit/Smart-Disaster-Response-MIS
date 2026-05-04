@@ -141,11 +141,9 @@ public class ApprovalService {
         LocalDateTime effectiveFrom = from;
         LocalDateTime effectiveTo = to;
 
-        List<ApprovalRequest> approvals = approvalRepository.findAll().stream()
-                .filter(request -> normalizedStatus == null || normalizedStatus.equals(request.getStatus()))
-                .filter(request -> normalizedRequestType == null || normalizedRequestType.equals(request.getRequestType()))
-                .filter(request -> effectiveFrom == null || !request.getRequestedAt().isBefore(effectiveFrom))
-                .filter(request -> effectiveTo == null || !request.getRequestedAt().isAfter(effectiveTo))
+        List<ApprovalRequest> approvals = approvalRepository
+                .findByFilters(normalizedStatus, normalizedRequestType, effectiveFrom, effectiveTo)
+                .stream()
                 .filter(request -> canViewRequest(request, userId, role))
                 .sorted(Comparator.comparing(ApprovalRequest::getRequestedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();

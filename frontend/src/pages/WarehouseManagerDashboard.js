@@ -5,6 +5,7 @@ import ApprovalPanel from '../components/resources/ApprovalPanel';
 import DispatchButton from '../components/resources/DispatchButton';
 import RestockForm from '../components/resources/RestockForm';
 import ResourceUtilizationReport from '../components/reports/ResourceUtilizationReport';
+import ApprovalHistory from '../components/approvals/ApprovalHistory';
 
 function WarehouseManagerDashboard() {
   const [resourceRefreshToken, setResourceRefreshToken] = useState(0);
@@ -20,10 +21,12 @@ function WarehouseManagerDashboard() {
       <main style={{ padding: 24 }}>
         <section style={heroStyle}>
           <div style={eyebrowStyle}>Warehouse console</div>
-          <h2 style={{ margin: '10px 0 12px', fontSize: 34, color: '#0f172a' }}>Inventory control and dispatch</h2>
+          <h2 style={{ margin: '10px 0 12px', fontSize: 34, color: '#0f172a' }}>
+            Inventory control and dispatch
+          </h2>
           <p style={{ margin: 0, maxWidth: 760, color: '#475569', lineHeight: 1.7 }}>
-            Monitor stock, review incoming allocation requests, dispatch approved items, and replenish depleted resources
-            without leaving the warehouse workflow.
+            Monitor stock, review incoming allocation requests, dispatch approved items, replenish
+            depleted resources, and track full resource utilization — all in one workflow.
           </p>
         </section>
 
@@ -32,7 +35,13 @@ function WarehouseManagerDashboard() {
           <ApprovalPanel refreshToken={resourceRefreshToken} onChanged={handleResourceChanged} />
           <DispatchButton refreshToken={resourceRefreshToken} onChanged={handleResourceChanged} />
           <RestockForm refreshToken={resourceRefreshToken} onChanged={handleResourceChanged} />
+
+          {/* UC-26: Resource utilization report (dispatched vs consumed, surplus, low-stock) */}
           <ResourceUtilizationReport />
+
+          {/* UC-24: Approval history — Warehouse Managers see resource dispatch records
+                    plus their own requests */}
+          <ApprovalHistory />
         </div>
       </main>
     </div>

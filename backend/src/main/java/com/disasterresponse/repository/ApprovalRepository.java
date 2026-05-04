@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -26,4 +27,20 @@ public interface ApprovalRepository extends JpaRepository<ApprovalRequest, Long>
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM ApprovalRequest r WHERE r.requestId = :id")
     Optional<ApprovalRequest> findByIdForUpdate(@Param("id") Long requestId);
+
+    /**
+     * UC-24: Filtered approval history — all filters are optional (nullable = no filter).
+     * Replaces the previous findAll() + in-memory filter pattern.
+     */
+    @Query("SELECT a FROM ApprovalRequest a WHERE " +
+           "(:status IS NULL OR a.status = :status) AND " +
+           "(:requestType IS NULL OR a.requestType = :requestType) AND " +
+           "(:from IS NULL OR a.requestedAt >= :from) AND " +
+           "(:to IS NULL OR a.requestedAt <= :to) " +
+           "ORDER BY a.requestedAt DESC")
+    List<ApprovalRequest> findByFilters(
+            @Param("status")      String status,
+            @Param("requestType") String requestType,
+            @Param("from")        LocalDateTime from,
+            @Param("to")          LocalDateTime to);
 }
