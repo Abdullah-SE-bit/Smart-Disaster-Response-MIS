@@ -31,8 +31,8 @@ public class FinanceService {
 
     private final TransactionRepository transactionRepository;
     private final ApprovalRepository approvalRepository;
+    private final ApprovalService approvalService;
     private final AuditService auditService;
-    private final NotificationService notificationService;
 
     @Transactional
     public Transaction recordDonation(DonationRequest request, Long officerId) {
@@ -45,16 +45,9 @@ public class FinanceService {
                 .isApproved(false)
                 .build());
 
-        ApprovalRequest approvalRequest = approvalRepository.save(ApprovalRequest.builder()
-                .requestType("FINANCIAL")
-                .referenceId(transaction.getTransactionId())
-                .requestedBy(officerId)
-                .status("PENDING")
-                .requestedAt(LocalDateTime.now())
-                .build());
+        approvalService.createApprovalRequest("FINANCIAL", transaction.getTransactionId(), officerId);
 
         auditService.logAction(officerId, "RECORD_DONATION", "Transactions", transaction.getTransactionId());
-        notificationService.notifyApprover("FINANCIAL", approvalRequest.getRequestId());
         return transaction;
     }
 
@@ -78,16 +71,9 @@ public class FinanceService {
                 .isApproved(false)
                 .build());
 
-        ApprovalRequest approvalRequest = approvalRepository.save(ApprovalRequest.builder()
-                .requestType("FINANCIAL")
-                .referenceId(transaction.getTransactionId())
-                .requestedBy(officerId)
-                .status("PENDING")
-                .requestedAt(LocalDateTime.now())
-                .build());
+        approvalService.createApprovalRequest("FINANCIAL", transaction.getTransactionId(), officerId);
 
         auditService.logAction(officerId, "RECORD_EXPENSE", "Transactions", transaction.getTransactionId());
-        notificationService.notifyApprover("FINANCIAL", approvalRequest.getRequestId());
         return transaction;
     }
 
@@ -100,28 +86,10 @@ public class FinanceService {
             throw new IllegalArgumentException("Approval request does not belong to financial workflow");
         }
 
-        if (!"PENDING".equals(approvalRequest.getStatus())) {
-            throw new InvalidTransitionException("Approval request has already been reviewed");
-        }
+        approvalService.reviewRequest(approvalId, approverId, "ADMIN", "APPROVED", remarks);
 
-        if (approvalRequest.getRequestedBy().equals(approverId)) {
-            throw new IllegalArgumentException("You cannot approve your own financial transaction");
-        }
-
-        Transaction transaction = transactionRepository.findById(approvalRequest.getReferenceId())
+        return transactionRepository.findById(approvalRequest.getReferenceId())
                 .orElseThrow(() -> new ResourceNotFoundException("Financial transaction not found"));
-
-        approvalRequest.setStatus("APPROVED");
-        approvalRequest.setReviewedBy(approverId);
-        approvalRequest.setReviewedAt(LocalDateTime.now());
-        approvalRequest.setRemarks(StringUtils.hasText(remarks) ? remarks.trim() : null);
-        approvalRepository.save(approvalRequest);
-
-        transaction.setApproved(true);
-        Transaction approvedTransaction = transactionRepository.save(transaction);
-        auditService.logAction(approverId, "APPROVE_FINANCIAL_TRANSACTION", "Transactions", approvedTransaction.getTransactionId());
-        notificationService.notifyRequester(approvalRequest.getRequestedBy(), "APPROVED");
-        return approvedTransaction;
     }
 
     public FinancialSummaryResponse getFinancialSummary(LocalDateTime from, LocalDateTime to) {

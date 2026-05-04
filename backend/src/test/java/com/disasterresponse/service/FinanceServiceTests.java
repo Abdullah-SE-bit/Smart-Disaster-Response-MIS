@@ -28,10 +28,10 @@ class FinanceServiceTests {
     private ApprovalRepository approvalRepository;
 
     @Mock
-    private AuditService auditService;
+    private ApprovalService approvalService;
 
     @Mock
-    private NotificationService notificationService;
+    private AuditService auditService;
 
     @InjectMocks
     private FinanceService financeService;

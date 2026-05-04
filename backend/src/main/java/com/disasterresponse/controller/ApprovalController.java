@@ -1,6 +1,7 @@
 package com.disasterresponse.controller;
 
 import com.disasterresponse.dto.request.ApprovalReviewRequest;
+import com.disasterresponse.dto.response.ApprovalResponse;
 import com.disasterresponse.model.ApprovalRequest;
 import com.disasterresponse.security.SecurityContextHelper;
 import com.disasterresponse.service.ApprovalService;
@@ -8,9 +9,11 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -47,11 +50,13 @@ public class ApprovalController {
 
     @GetMapping("/history")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<List<ApprovalRequest>> getHistory(
+    public ResponseEntity<List<ApprovalResponse>> getHistory(
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) String requestType) {
+            @RequestParam(required = false) String requestType,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
         Long userId = securityContextHelper.getCurrentUserId();
         String role  = securityContextHelper.getCurrentUserRole();
-        return ResponseEntity.ok(approvalService.getApprovalHistory(status, requestType, userId, role));
+        return ResponseEntity.ok(approvalService.getApprovalHistory(status, requestType, from, to, userId, role));
     }
 }

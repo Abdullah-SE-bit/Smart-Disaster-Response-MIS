@@ -20,8 +20,9 @@ public class ReportingController {
     @GetMapping("/api/reports/statistics")
     @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")
     public ResponseEntity<Object> getIncidentStatistics(
-            @RequestParam(defaultValue = "MONTH") String period) {
-        return ResponseEntity.ok(reportingService.getIncidentStatistics(period));
+            @RequestParam(defaultValue = "MONTH") String period,
+            @RequestParam(required = false) String severity) {
+        return ResponseEntity.ok(reportingService.getIncidentStatistics(period, severity));
     }
 
     @GetMapping("/api/resources/report")

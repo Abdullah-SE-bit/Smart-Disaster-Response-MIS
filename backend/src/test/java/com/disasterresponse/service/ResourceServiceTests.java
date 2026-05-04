@@ -48,6 +48,9 @@ class ResourceServiceTests {
     private ApprovalRepository approvalRepository;
 
     @Mock
+    private ApprovalService approvalService;
+
+    @Mock
     private EmergencyRepository emergencyRepository;
 
     @Mock
@@ -122,24 +125,14 @@ class ResourceServiceTests {
             allocation.setAllocationId(22L);
             return allocation;
         });
-        when(approvalRepository.save(any(ApprovalRequest.class))).thenAnswer(invocation -> {
-            ApprovalRequest approvalRequest = invocation.getArgument(0);
-            approvalRequest.setRequestId(41L);
-            return approvalRequest;
-        });
-
         ResourceAllocation allocation = resourceService.requestAllocation(request, 9L);
 
         assertThat(allocation.getAllocationId()).isEqualTo(22L);
         assertThat(allocation.getStatus()).isEqualTo("PENDING");
         assertThat(allocation.getQuantityDispatched()).isEqualTo(6);
 
-        ArgumentCaptor<ApprovalRequest> approvalCaptor = ArgumentCaptor.forClass(ApprovalRequest.class);
-        verify(approvalRepository).save(approvalCaptor.capture());
-        assertThat(approvalCaptor.getValue().getRequestType()).isEqualTo("RESOURCE_DISPATCH");
-        assertThat(approvalCaptor.getValue().getReferenceId()).isEqualTo(22L);
+        verify(approvalService).createApprovalRequest("RESOURCE_DISPATCH", 22L, 9L);
         verify(auditService).logAction(9L, "REQUEST_ALLOCATION", "ResourceAllocations", 22L);
-        verify(notificationService).notifyApprover("RESOURCE_DISPATCH", 41L);
     }
 
     @Test

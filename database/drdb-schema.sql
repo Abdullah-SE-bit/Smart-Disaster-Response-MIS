@@ -265,6 +265,18 @@ BEGIN
 END;
 GO
 
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_TeamAssignments_Status_AssignedAt'
+      AND object_id = OBJECT_ID(N'dbo.TeamAssignments')
+)
+BEGIN
+    CREATE INDEX IX_TeamAssignments_Status_AssignedAt
+        ON dbo.TeamAssignments(status, assigned_at);
+END;
+GO
+
 IF OBJECT_ID(N'dbo.PatientAdmissions', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.PatientAdmissions (
@@ -500,6 +512,21 @@ BEGIN
         ADD CONSTRAINT CK_ResourceAllocations_Status
             CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'DISPATCHED'));
 END;
+GO
+
+CREATE OR ALTER VIEW dbo.vw_ActiveEmergencies
+AS
+SELECT
+    report_id,
+    location,
+    disaster_type,
+    severity_level,
+    description,
+    reported_at,
+    status,
+    reported_by
+FROM dbo.EmergencyReports
+WHERE status IN ('PENDING', 'ACTIVE');
 GO
 
 CREATE OR ALTER VIEW dbo.vw_LowStockResources

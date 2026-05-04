@@ -2,9 +2,11 @@ package com.disasterresponse.dto.response;
 
 import lombok.Data;
 
-/** UC-29 — benchmark results */
+import java.time.LocalDateTime;
+
 @Data
 public class PerformanceReportResponse {
+    private LocalDateTime measuredAt;
     private long queryWithIndexMs;
     private long queryWithoutIndexMs;
     private double indexImprovementPercent;

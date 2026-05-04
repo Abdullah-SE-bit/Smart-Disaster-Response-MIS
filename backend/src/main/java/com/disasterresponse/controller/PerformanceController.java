@@ -19,6 +19,12 @@ public class PerformanceController {
 
     @GetMapping("/benchmark")
     @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<PerformanceReportResponse> getBenchmark() {
+        return ResponseEntity.ok(performanceService.getLatestBenchmark());
+    }
+
+    @PostMapping("/benchmark")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<PerformanceReportResponse> runBenchmark() {
         return ResponseEntity.ok(performanceService.runPerformanceBenchmarks());
     }

@@ -54,6 +54,7 @@ public class ResourceService {
     private final ResourceAllocationRepository allocationRepository;
     private final WarehouseRepository warehouseRepository;
     private final ApprovalRepository approvalRepository;
+    private final ApprovalService approvalService;
     private final EmergencyRepository emergencyRepository;
     private final UserRepository userRepository;
     private final AuditService auditService;
@@ -150,16 +151,9 @@ public class ResourceService {
                 .requestedAt(LocalDateTime.now())
                 .build());
 
-        ApprovalRequest approvalRequest = approvalRepository.save(ApprovalRequest.builder()
-                .requestType("RESOURCE_DISPATCH")
-                .referenceId(savedAllocation.getAllocationId())
-                .requestedBy(userId)
-                .status("PENDING")
-                .requestedAt(LocalDateTime.now())
-                .build());
+        approvalService.createApprovalRequest("RESOURCE_DISPATCH", savedAllocation.getAllocationId(), userId);
 
         auditService.logAction(userId, "REQUEST_ALLOCATION", "ResourceAllocations", savedAllocation.getAllocationId());
-        notificationService.notifyApprover("RESOURCE_DISPATCH", approvalRequest.getRequestId());
         return savedAllocation;
     }
 
