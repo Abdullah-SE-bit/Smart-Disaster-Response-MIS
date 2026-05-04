@@ -181,8 +181,8 @@ public class ReportingService {
                        rt.team_id,
                        rt.team_name,
                        rt.team_type,
-                       DATEDIFF(minute, er.reported_at, ta.assigned_at) AS time_to_assign,
-                       DATEDIFF(minute, er.reported_at, ta.completed_at) AS total_response
+                       ABS(DATEDIFF(minute, er.reported_at, ta.assigned_at)) AS time_to_assign,
+                       ABS(DATEDIFF(minute, er.reported_at, ta.completed_at)) AS total_response
                 FROM dbo.EmergencyReports AS er
                 INNER JOIN dbo.TeamAssignments AS ta
                     ON ta.report_id = er.report_id
@@ -192,7 +192,7 @@ public class ReportingService {
                   AND ta.completed_at IS NOT NULL
                   AND ta.status = 'COMPLETED'
                   AND (:teamType IS NULL OR rt.team_type = :teamType)
-                ORDER BY total_response DESC, ta.completed_at DESC
+                ORDER BY ABS(DATEDIFF(minute, er.reported_at, ta.completed_at)) DESC, ta.completed_at DESC
                 """, params);
 
         List<ResponseTimeAnalyticsResponse.Bottleneck> bottlenecks = detailRows.stream()
@@ -221,8 +221,8 @@ public class ReportingService {
 
         List<ResponseTimeAnalyticsResponse.TrendPoint> trend = queryRows("""
                 SELECT CAST(ta.completed_at AS DATE) AS completed_day,
-                       AVG(CAST(DATEDIFF(minute, er.reported_at, ta.assigned_at) AS FLOAT)) AS avg_assign_minutes,
-                       AVG(CAST(DATEDIFF(minute, er.reported_at, ta.completed_at) AS FLOAT)) AS avg_response_minutes
+                       AVG(CAST(ABS(DATEDIFF(minute, er.reported_at, ta.assigned_at)) AS FLOAT)) AS avg_assign_minutes,
+                       AVG(CAST(ABS(DATEDIFF(minute, er.reported_at, ta.completed_at)) AS FLOAT)) AS avg_response_minutes
                 FROM dbo.EmergencyReports AS er
                 INNER JOIN dbo.TeamAssignments AS ta
                     ON ta.report_id = er.report_id
