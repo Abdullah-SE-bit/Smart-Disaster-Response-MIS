@@ -92,10 +92,12 @@ public class FinanceService {
                 .orElseThrow(() -> new ResourceNotFoundException("Financial transaction not found"));
     }
 
+    @Transactional(readOnly = true)
     public FinancialSummaryResponse getFinancialSummary(LocalDateTime from, LocalDateTime to) {
         return getFinancialSummary(from, to, null);
     }
 
+    @Transactional(readOnly = true)
     public FinancialSummaryResponse getFinancialSummary(LocalDateTime from, LocalDateTime to, Long reportId) {
         validateRange(from, to);
 

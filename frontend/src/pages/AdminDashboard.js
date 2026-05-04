@@ -7,6 +7,7 @@ import PendingRequestsTable from '../components/approvals/PendingRequestsTable';
 import ApprovalHistory from '../components/approvals/ApprovalHistory';
 import IncidentStatistics from '../components/reports/IncidentStatistics';
 import ResponseTimeAnalytics from '../components/reports/ResponseTimeAnalytics';
+import PerformanceMonitor from '../components/admin/PerformanceMonitor';
 
 function AdminDashboard() {
   return (
@@ -42,6 +43,9 @@ function AdminDashboard() {
 
           {/* ── Phase 6: MIS — Response time analytics (UC-27) ── */}
           <ResponseTimeAnalytics />
+
+          {/* ── Phase 6: System performance benchmark (UC-29) ── */}
+          <PerformanceMonitor />
 
           {/* ── Phase 6: Approval history (UC-24) ── */}
           <ApprovalHistory />
