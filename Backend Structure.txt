@@ -1,112 +1,127 @@
 src/main/java/com/disasterresponse/
-├── DisasterResponseApplication.java          // Main Spring Boot entry point
+├── DisasterResponseApplication.java           // Spring Boot entry point
 │
 ├── config/
-│   ├── SecurityConfig.java                   // Spring Security configuration, filter chain, CORS
-│   ├── JwtConfig.java                        // JWT secret, expiration, issuer
-│   ├── CorsConfig.java                       // CORS settings (development vs. production)
-│   └── OpenApiConfig.java                    // Swagger/OpenAPI configuration (optional)
+│   ├── BootstrapAdminProperties.java         // @ConfigurationProperties: admin bootstrap settings
+│   ├── CorsConfig.java                       // CORS filter configuration
+│   ├── DBConnection.java                     // Lightweight JDBC helper (reads db.properties)
+│   ├── FinanceDatabaseObjectsInitializer.java// Initializes finance-related DB objects (views/procs etc.)
+│   ├── JwtConfig.java                        // JWT secret, expiration, issuer (bound from properties)
+│   ├── LegacyAuthDataMigration.java          // Legacy auth migration support (if present in DB)
+│   ├── OpenApiConfig.java                    // Swagger/OpenAPI configuration
+│   └── SecurityConfig.java                   // Spring Security filter chain (JWT, stateless)
 │
 ├── security/
-│   ├── JwtAuthFilter.java                    // OncePerRequestFilter – extract, validate, set SecurityContext
-│   ├── JwtTokenProvider.java                 // generateJWT(), extractClaims(), validateToken()
-│   └── SecurityContextHelper.java            // Utility to get current user from SecurityContext
+│   ├── JwtAuthFilter.java                    // OncePerRequestFilter: extract/validate JWT, set SecurityContext
+│   ├── JwtTokenProvider.java                 // generateToken(), validateToken(), extractUserId/role
+│   ├── RestAccessDeniedHandler.java          // JSON 403 responses
+│   ├── RestAuthenticationEntryPoint.java     // JSON 401 responses
+│   └── SecurityContextHelper.java            // Helper to get current userId/role from SecurityContext
 │
 ├── controller/
 │   ├── AuthController.java                   // POST /api/auth/login, POST /api/auth/logout
-│   ├── UserController.java                   // POST /api/admin/users (create), GET/PUT users
-│   ├── EmergencyController.java              // POST /api/reports, GET /api/reports, PATCH /api/reports/{id}/status
-│   ├── TeamController.java                   // GET /api/teams, POST /api/teams/assign, PATCH /api/teams/{id}/status
-│   ├── ResourceController.java               // GET /api/resources, POST /api/resources/allocate, 
-│   │                                         // PUT /api/approvals/{id}/approve, PUT /api/resources/dispatch/{allocationId},
-│   │                                         // POST /api/resources/{id}/restock
-│   ├── HospitalController.java               // GET /api/hospitals, POST /api/hospitals/admit, PUT /api/hospitals/discharge/{admissionId}
-│   ├── FinanceController.java                // POST /api/finance/donations, POST /api/finance/expenses,
-│   │                                         // PUT /api/finance/approvals/{id}/approve, GET /api/finance/summary
-│   ├── ApprovalController.java              // POST /api/approvals, PUT /api/approvals/{id}/review, GET /api/approvals/history
-│   ├── ReportingController.java             // GET /api/reports/statistics, GET /api/resources/report,
-│   │                                         // GET /api/analytics/response-time
-│   ├── AuditController.java                 // GET /api/audit
-│   └── PerformanceController.java           // GET /api/performance/benchmark
+│   ├── UserController.java                   // /api/admin/users (CRUD-lite + deactivate)
+│   ├── EmergencyController.java              // /api/reports (create/list/update status)
+│   ├── TeamController.java                   // /api/teams (list/assign/update status + pending requests)
+│   ├── ResourceController.java               // /api/resources (inventory/allocations/approvals/dispatch/restock)
+│   ├── HospitalController.java               // /api/hospitals (+ /admissions, /admit, /discharge)
+│   ├── FinanceController.java                // /api/finance (donations, expenses, approvals, summary)
+│   ├── ApprovalController.java               // /api/approvals (submit, review, history)
+│   ├── ReportingController.java              // /api/reports/statistics, /api/resources/report, /api/analytics/response-time
+│   ├── AuditController.java                  // /api/audit (view/export audit logs)
+│   └── PerformanceController.java            // /api/performance/* (admin-only metrics)
 │
 ├── dto/
 │   ├── request/
-│   │   ├── LoginRequest.java                // username, password
-│   │   ├── CreateUserRequest.java           // name, email, username, role, etc.
-│   │   ├── CreateReportRequest.java         // location, type, severity, description
-│   │   ├── UpdateStatusRequest.java         // newStatus
-│   │   ├── AssignTeamRequest.java           // teamId, reportId
-│   │   ├── ResourceAllocationRequest.java   // resourceId, reportId, quantity
-│   │   ├── ApprovalReviewRequest.java       // decision (APPROVED/REJECTED), remarks
-│   │   ├── DonationRequest.java             // donor, amount, event, etc.
-│   │   ├── ExpenseRequest.java              // category, amount, vendor, event
-│   │   ├── RestockRequest.java              // quantity
-│   │   └── ... (combine as needed)
+│   │   ├── AdmitPatientRequest.java
+│   │   ├── ApprovalReviewRequest.java
+│   │   ├── AssignTeamRequest.java
+│   │   ├── CreateReportRequest.java
+│   │   ├── CreateUserRequest.java
+│   │   ├── DonationRequest.java
+│   │   ├── ExpenseRequest.java
+│   │   ├── LoginRequest.java
+│   │   ├── ResourceAllocationRequest.java
+│   │   ├── RestockRequest.java
+│   │   ├── UpdateStatusRequest.java
+│   │   └── UpdateUserRequest.java
 │   └── response/
-│       ├── AuthResponse.java                // token, role, fullName
-│       ├── EmergencyReportResponse.java     // report with status, timestamps
-│       ├── TeamResponse.java                // team details with assignment
-│       ├── ResourceInventoryResponse.java   // inventory with low-stock flags
-│       ├── FinancialSummaryResponse.java    // donations, expenses, net balance
-│       ├── ApprovalResponse.java            // approval status, reviewer info
-│       ├── AuditLogResponse.java            // audit entry fields
-│       └── PerformanceReportResponse.java   // benchmark metrics
+│       ├── ApprovalResponse.java
+│       ├── AuditLogResponse.java
+│       ├── AuthResponse.java
+│       ├── CreateUserResponse.java
+│       ├── EmergencyReportResponse.java
+│       ├── FinancialSummaryResponse.java
+│       ├── HospitalCapacityResponse.java
+│       ├── IncidentStatisticsResponse.java
+│       ├── MetricCountResponse.java
+│       ├── PatientAdmissionResponse.java
+│       ├── PerformanceReportResponse.java
+│       ├── ResourceAllocationResponse.java
+│       ├── ResourceInventoryResponse.java
+│       ├── ResourceUtilizationReportResponse.java
+│       ├── ResponseTimeAnalyticsResponse.java
+│       ├── TeamAssignmentResponse.java
+│       ├── TeamResponse.java
+│       └── UserResponse.java
 │
 ├── model/
-│   ├── User.java                            // userId, username, passwordHash, fullName, email, role, isActive
-│   ├── EmergencyReport.java                 // reportId, disasterType, severity, location, description, reportedAt, status, userId
-│   ├── RescueTeam.java                      // teamId, teamName, type, location, status
-│   ├── TeamAssignment.java                  // assignmentId, teamId, reportId, assignedAt, completedAt, status
-│   ├── Resource.java                        // resourceId, name, type, quantity, thresholdLevel, warehouseId
-│   ├── Warehouse.java                       // warehouseId, name, location
-│   ├── ResourceAllocation.java              // allocationId, resourceId, reportId, quantity, status, requestedBy, approvedBy
-│   ├── Hospital.java                        // hospitalId, name, location, totalBeds, availableBeds
-│   ├── PatientAdmission.java                // admissionId, hospitalId, reportId, isCritical, status, admittedAt
-│   ├── Transaction.java                     // transactionId, type (DONATION/EXPENSE/PROCUREMENT), amount, isApproved, description, reportId
-│   ├── ApprovalRequest.java                 // requestId, requestType, referenceId, requestedBy, status, reviewedBy, reviewedAt, remarks
-│   ├── AuditLog.java                        // logId, userId, action, tableAffected, recordId, timestamp
-│   └── TokenBlacklist.java                  // tokenId, token, blacklistedAt
+│   ├── ApprovalRequest.java
+│   ├── AuditLog.java
+│   ├── EmergencyReport.java
+│   ├── Hospital.java
+│   ├── PatientAdmission.java
+│   ├── RescueTeam.java
+│   ├── Resource.java
+│   ├── ResourceAllocation.java
+│   ├── TeamAssignment.java
+│   ├── TokenBlacklist.java
+│   ├── Transaction.java
+│   ├── User.java
+│   └── Warehouse.java
 │
 ├── repository/
-│   ├── UserRepository.java                  // findByUsername, existsByUsername
-│   ├── EmergencyRepository.java             // findByFilters, findById
-│   ├── TeamRepository.java                  // findByTypeAndStatus, findById, updateStatus
-│   ├── TeamAssignmentRepository.java        // save, findByTeamId, updateStatus
-│   ├── ResourceRepository.java              // findByWarehouse, findById, incrementQuantity
-│   ├── ResourceAllocationRepository.java    // findById, updateStatus, findDispatchedByReport
-│   ├── ApprovalRepository.java              // findById, findByFilters, updateStatus
-│   ├── HospitalRepository.java              // findAll, findById, updateAvailableBeds
-│   ├── PatientAdmissionRepository.java      // findById, save, updateStatus
-│   ├── TransactionRepository.java           // save, approve, findApproved
-│   ├── AuditLogRepository.java              // findByFilters (with pagination, sorting)
-│   ├── TokenBlacklistRepository.java        // existsByToken, save
-│   └── WarehouseRepository.java             // findAll, findById
+│   ├── ApprovalRepository.java
+│   ├── AuditLogRepository.java
+│   ├── EmergencyRepository.java
+│   ├── HospitalRepository.java
+│   ├── PatientAdmissionRepository.java
+│   ├── ResourceAllocationRepository.java
+│   ├── ResourceRepository.java
+│   ├── TeamAssignmentRepository.java
+│   ├── TeamRepository.java
+│   ├── TokenBlacklistRepository.java
+│   ├── TransactionRepository.java
+│   ├── UserRepository.java
+│   └── WarehouseRepository.java
 │
 ├── service/
-│   ├── AuthService.java                     // authenticate(), logout(), blacklistToken()
-│   ├── UserService.java                     // createUser(), validateUniqueUsername(), sendTempPasswordEmail()
-│   ├── EmergencyService.java                // createReport(), getReports(), updateStatus(), validateTransition()
-│   ├── TeamService.java                     // getTeams(), requestTeamAssignment(), updateTeamStatus(), validateTransition()
-│   ├── ResourceService.java                 // getInventory(), requestAllocation(), approveAllocation(), dispatchResources(), restockResource()
-│   ├── HospitalService.java                 // getAllHospitals(), admitPatient(), dischargePatient()
-│   ├── FinanceService.java                  // recordDonation(), recordExpense(), approveTransaction(), getFinancialSummary()
-│   ├── ApprovalService.java                 // createApprovalRequest(), reviewRequest(), getApprovalHistory(), executeApprovedAction()
-│   ├── AuditService.java                    // getAuditLogs(), logAction()
-│   ├── ReportingService.java                // getIncidentStatistics(), getResourceUtilizationReport(), getResponseTimeAnalytics()
-│   ├── PerformanceService.java              // runPerformanceBenchmarks()
-│   ├── NotificationService.java             // notifyApprover(), notifyRequester()
-│   └── SecurityService.java                 // (if needed) retrieve current user from context
+│   ├── ApprovalService.java
+│   ├── AuditService.java
+│   ├── AuthService.java
+│   ├── BootstrapAdminInitializer.java
+│   ├── EmergencyService.java
+│   ├── FinanceService.java
+│   ├── HospitalService.java
+│   ├── NotificationService.java
+│   ├── PerformanceService.java
+│   ├── ReportingService.java
+│   ├── ResourceService.java
+│   ├── SecurityAuditService.java
+│   ├── TeamService.java
+│   └── UserService.java
 │
 ├── exception/
-│   ├── GlobalExceptionHandler.java          // @ControllerAdvice, handles validation, access denied, etc.
 │   ├── AuthenticationException.java
 │   ├── AuthorizationException.java
-│   ├── InvalidTransitionException.java
-│   ├── InsufficientStockException.java
 │   ├── DuplicateUserException.java
+│   ├── GlobalExceptionHandler.java
+│   ├── InsufficientStockException.java
+│   ├── InvalidTransitionException.java
 │   └── ResourceNotFoundException.java
 │
 └── util/
-    ├── PasswordEncoderUtil.java             // BCrypt wrapper (cost factor 12)
-    ├── RoleConstants.java                   // "ADMIN", "OPERATOR", ...
-    └── DateUtils.java
+    ├── DateUtils.java
+    ├── PasswordEncoderUtil.java
+    ├── PasswordPolicyUtil.java
+    └── RoleConstants.java

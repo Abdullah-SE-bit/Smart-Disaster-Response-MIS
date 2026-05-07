@@ -1,76 +1,81 @@
 src/
 ├── index.js
-├── App.js                                  // Router setup, AuthProvider wrapper
+├── App.js                                   // Router setup + AuthProvider wrapper + role routes
 │
 ├── context/
-│   └── AuthContext.js                      // JWT storage, login/logout functions, role info
+│   └── AuthContext.js                       // LocalStorage-backed auth + JWT-derived role/userId
 │
 ├── services/
-│   ├── api.js                              // Axios instance with interceptor for JWT
-│   ├── authService.js                      // login(), logout()
-│   ├── userService.js                      // createUser(), getUsers()
-│   ├── emergencyService.js                 // submitReport(), getReports(), updateStatus()
-│   ├── teamService.js                      // getTeams(), assignTeam(), updateTeamStatus()
-│   ├── resourceService.js                  // getInventory(), requestAllocation(), approveAllocation(), dispatch(), restock()
-│   ├── hospitalService.js                  // getHospitals(), admitPatient(), dischargePatient()
-│   ├── financeService.js                   // recordDonation(), recordExpense(), approveTransaction(), getSummary()
-│   ├── approvalService.js                  // getPendingApprovals(), reviewApproval(), getHistory()
-│   ├── reportingService.js                 // getStatistics(), getResourceReport(), getResponseAnalytics()
-│   ├── auditService.js                     // getAuditLogs()
-│   └── performanceService.js               // getBenchmark()
+│   ├── api.js                               // Axios client + request/response interceptors (JWT + 401 redirect)
+│   ├── authService.js                       // login(), logout()
+│   ├── userService.js                       // Admin user management API calls
+│   ├── emergencyService.js                  // Reports API calls
+│   ├── teamService.js                       // Teams API calls
+│   ├── resourceService.js                   // Resources/inventory API calls
+│   ├── hospitalService.js                   // Hospitals/admissions API calls
+│   ├── financeService.js                    // Finance API calls
+│   ├── approvalService.js                   // Approvals API calls
+│   ├── reportingService.js                  // Analytics/reporting API calls
+│   ├── auditService.js                      // Audit log API calls
+│   └── performanceService.js                // Performance/benchmark API calls
 │
 ├── components/
 │   ├── common/
-│   │   ├── Navbar.js
-│   │   ├── PrivateRoute.js                 // Role-based route guard
+│   │   ├── AlertBanner.js
 │   │   ├── LoadingSpinner.js
-│   │   └── AlertBanner.js
+│   │   ├── Navbar.js
+│   │   └── PrivateRoute.js                  // Role-based route guard (redirects)
 │   ├── auth/
 │   │   ├── LoginPage.js
 │   │   └── LogoutButton.js
 │   ├── admin/
-│   │   ├── UserManagement.js               // UC-03
-│   │   ├── AuditLogViewer.js               // UC-28
-│   │   └── PerformanceMonitor.js           // UC-29
+│   │   ├── AuditLogViewer.js
+│   │   ├── PerformanceMonitor.js
+│   │   └── UserManagement.js
 │   ├── emergency/
-│   │   ├── ReportForm.js                   // UC-04
-│   │   ├── IncidentsDashboard.js           // UC-05 (filterable table)
-│   │   └── ReportDetail.js                 // UC-06 status update
+│   │   ├── EmergencyWorkspace.js            // Higher-level incident workspace
+│   │   ├── IncidentsDashboard.js
+│   │   ├── ReportDetail.js
+│   │   └── ReportForm.js
 │   ├── teams/
-│   │   ├── TeamList.js                     // UC-07
-│   │   ├── AssignTeamModal.js              // UC-08
-│   │   └── TeamStatusUpdate.js             // UC-09
+│   │   ├── AssignTeamModal.js
+│   │   ├── TeamApprovalPanel.js             // Pending assignment requests (Admin)
+│   │   ├── TeamList.js
+│   │   └── TeamStatusUpdate.js
 │   ├── resources/
-│   │   ├── InventoryDashboard.js           // UC-10
-│   │   ├── RequestAllocationForm.js        // UC-11
-│   │   ├── ApprovalPanel.js                // UC-12 (for manager)
-│   │   ├── DispatchButton.js               // UC-13
-│   │   └── RestockForm.js                  // UC-14
+│   │   ├── ApprovalPanel.js
+│   │   ├── DispatchButton.js
+│   │   ├── InventoryDashboard.js
+│   │   ├── RequestAllocationForm.js
+│   │   └── RestockForm.js
 │   ├── hospitals/
-│   │   ├── HospitalCapacityView.js         // UC-15
-│   │   ├── AdmitPatientModal.js            // UC-16
-│   │   └── DischargeButton.js              // UC-17
+│   │   ├── AdmitPatientModal.js
+│   │   ├── DischargeButton.js
+│   │   └── HospitalCapacityView.js
 │   ├── finance/
-│   │   ├── DonationForm.js                 // UC-18
-│   │   ├── ExpenseForm.js                  // UC-19
-│   │   ├── FinancialApprovals.js           // UC-20
-│   │   └── FinancialDashboard.js           // UC-21
+│   │   ├── DonationForm.js
+│   │   ├── ExpenseForm.js
+│   │   ├── FinancialApprovals.js
+│   │   └── FinancialDashboard.js
 │   ├── approvals/
-│   │   ├── PendingRequestsTable.js         // UC-22 / UC-23
-│   │   ├── ApprovalReviewModal.js          // UC-23
-│   │   └── ApprovalHistory.js              // UC-24
+│   │   ├── ApprovalHistory.js
+│   │   ├── ApprovalReviewModal.js
+│   │   └── PendingRequestsTable.js
 │   └── reports/
-│       ├── IncidentStatistics.js           // UC-25
-│       ├── ResourceUtilizationReport.js    // UC-26
-│       └── ResponseTimeAnalytics.js        // UC-27
+│       ├── IncidentStatistics.js
+│       ├── ResourceUtilizationReport.js
+│       └── ResponseTimeAnalytics.js
 │
 ├── pages/
-│   ├── OperatorDashboard.js                // Combines emergency, teams, resources, hospitals
+│   ├── AdminDashboard.js
 │   ├── FieldOfficerDashboard.js
-│   ├── WarehouseManagerDashboard.js
 │   ├── FinanceOfficerDashboard.js
-│   └── AdminDashboard.js                   // All UCs accessible
+│   ├── OperatorDashboard.js
+│   └── WarehouseManagerDashboard.js
 │
 └── utils/
-    ├── roleHelpers.js                      // role-based UI element visibility
-    └── chartConfig.js                      // chart.js or recharts configs
+    ├── apiErrors.js                         // API error normalization helpers
+    ├── approvalFormatters.js                // Approval UI formatting helpers
+    ├── chartConfig.js                       // Chart.js configs
+    ├── jwt.js                               // JWT decode + payload parsing
+    └── roleHelpers.js                       // Role constants + route helpers
