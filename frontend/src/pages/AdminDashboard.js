@@ -11,17 +11,17 @@ import PerformanceMonitor from '../components/admin/PerformanceMonitor';
 
 function AdminDashboard() {
   return (
-    <div style={{ minHeight: '100vh', background: '#f8fafc' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
       <Navbar />
 
       <main style={{ padding: 24 }}>
         {/* Hero header */}
         <section style={heroStyle}>
           <div style={eyebrowStyle}>Administrator Console</div>
-          <h1 style={{ margin: '10px 0 12px', fontSize: 36, color: '#0f172a' }}>
+          <h1 style={{ margin: '10px 0 12px', fontSize: 36, color: 'var(--text)' }}>
             System dashboard
           </h1>
-          <p style={{ margin: 0, color: '#475569', maxWidth: 820, lineHeight: 1.7 }}>
+          <p style={{ margin: 0, color: 'var(--muted)', maxWidth: 820, lineHeight: 1.7 }}>
             Full-system oversight: manage users, review and action cross-module approval requests,
             inspect audit trails, and analyse MIS reporting metrics — all from one console.
           </p>
@@ -60,10 +60,10 @@ function AdminDashboard() {
 }
 
 const heroStyle = {
-  background: '#ffffff',
+  background: 'var(--surface)',
   borderRadius: 24,
   padding: 28,
-  boxShadow: '0 16px 40px rgba(15, 23, 42, 0.08)',
+  boxShadow: 'var(--shadow-lg)',
   marginBottom: 24
 };
 
@@ -71,7 +71,7 @@ const eyebrowStyle = {
   fontSize: 12,
   letterSpacing: '0.14em',
   textTransform: 'uppercase',
-  color: '#1d4ed8'
+  color: 'var(--accent)'
 };
 
 export default AdminDashboard;

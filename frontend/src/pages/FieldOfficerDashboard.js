@@ -6,7 +6,7 @@ import TeamStatusUpdate from '../components/teams/TeamStatusUpdate';
 /** Field Officer Dashboard - UC-05, UC-06, UC-09 */
 function FieldOfficerDashboard() {
   return (
-    <div style={{ minHeight: '100vh', background: '#f8fafc' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
       <Navbar />
 
       <main style={{ padding: 24 }}>
@@ -18,10 +18,10 @@ function FieldOfficerDashboard() {
 
         <section style={{ marginTop: 24 }}>
           <div style={{ marginBottom: 14 }}>
-            <div style={{ fontSize: 12, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#1d4ed8' }}>
+            <div style={{ fontSize: 12, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent)' }}>
               Team operations
             </div>
-            <h3 style={{ margin: '10px 0 8px', fontSize: 28, color: '#0f172a' }}>Deployment status</h3>
+            <h3 style={{ margin: '10px 0 8px', fontSize: 28, color: 'var(--text)' }}>Deployment status</h3>
           </div>
 
           <TeamStatusUpdate />

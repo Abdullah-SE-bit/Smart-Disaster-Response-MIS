@@ -13,16 +13,16 @@ function FinanceOfficerDashboard() {
   const isAdmin  = auth?.role === 'ADMIN';
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f8fafc' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
       <Navbar />
 
       <main style={{ padding: 24 }}>
         <section style={heroStyle}>
           <div style={eyebrowStyle}>Finance Console</div>
-          <h1 style={{ margin: '10px 0 12px', fontSize: 36, color: '#0f172a' }}>
+          <h1 style={{ margin: '10px 0 12px', fontSize: 36, color: 'var(--text)' }}>
             Financial management
           </h1>
-          <p style={{ margin: 0, color: '#475569', maxWidth: 820, lineHeight: 1.7 }}>
+          <p style={{ margin: 0, color: 'var(--muted)', maxWidth: 820, lineHeight: 1.7 }}>
             Record donations and expenses, track the financial position of active operations,
             and review the full approval history for all financial transactions.
           </p>
@@ -47,10 +47,10 @@ function FinanceOfficerDashboard() {
 }
 
 const heroStyle = {
-  background: '#ffffff',
+  background: 'var(--surface)',
   borderRadius: 24,
   padding: 28,
-  boxShadow: '0 16px 40px rgba(15, 23, 42, 0.08)',
+  boxShadow: 'var(--shadow-lg)',
   marginBottom: 24
 };
 
@@ -58,7 +58,7 @@ const eyebrowStyle = {
   fontSize: 12,
   letterSpacing: '0.14em',
   textTransform: 'uppercase',
-  color: '#1d4ed8'
+  color: 'var(--accent)'
 };
 
 export default FinanceOfficerDashboard;

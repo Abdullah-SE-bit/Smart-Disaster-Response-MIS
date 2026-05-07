@@ -15,16 +15,16 @@ function WarehouseManagerDashboard() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f8fafc' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
       <Navbar />
 
       <main style={{ padding: 24 }}>
         <section style={heroStyle}>
           <div style={eyebrowStyle}>Warehouse console</div>
-          <h2 style={{ margin: '10px 0 12px', fontSize: 34, color: '#0f172a' }}>
+          <h2 style={{ margin: '10px 0 12px', fontSize: 34, color: 'var(--text)' }}>
             Inventory control and dispatch
           </h2>
-          <p style={{ margin: 0, maxWidth: 760, color: '#475569', lineHeight: 1.7 }}>
+          <p style={{ margin: 0, maxWidth: 760, color: 'var(--muted)', lineHeight: 1.7 }}>
             Monitor stock, review incoming allocation requests, dispatch approved items, replenish
             depleted resources, and track full resource utilization — all in one workflow.
           </p>
@@ -49,10 +49,10 @@ function WarehouseManagerDashboard() {
 }
 
 const heroStyle = {
-  background: '#ffffff',
+  background: 'var(--surface)',
   borderRadius: 24,
   padding: 28,
-  boxShadow: '0 16px 40px rgba(15, 23, 42, 0.08)',
+  boxShadow: 'var(--shadow-lg)',
   marginBottom: 24
 };
 
@@ -60,7 +60,7 @@ const eyebrowStyle = {
   fontSize: 12,
   letterSpacing: '0.14em',
   textTransform: 'uppercase',
-  color: '#1d4ed8'
+  color: 'var(--accent)'
 };
 
 export default WarehouseManagerDashboard;

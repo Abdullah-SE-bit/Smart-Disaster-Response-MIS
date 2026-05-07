@@ -16,7 +16,7 @@ function OperatorDashboard() {
   const [hospitalRefreshToken, setHospitalRefreshToken] = useState(0);
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f8fafc' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
       <Navbar />
 
       <main style={{ padding: 24 }}>
@@ -31,7 +31,7 @@ function OperatorDashboard() {
         <section style={{ marginTop: 24 }}>
           <div style={{ marginBottom: 14 }}>
             <div style={eyebrowStyle}>Connected workflows</div>
-            <h3 style={{ margin: '10px 0 8px', fontSize: 28, color: '#0f172a' }}>
+            <h3 style={{ margin: '10px 0 8px', fontSize: 28, color: 'var(--text)' }}>
               Operational follow-through
             </h3>
           </div>
@@ -69,7 +69,7 @@ const eyebrowStyle = {
   fontSize: 12,
   letterSpacing: '0.14em',
   textTransform: 'uppercase',
-  color: '#1d4ed8'
+  color: 'var(--accent)'
 };
 
 export default OperatorDashboard;

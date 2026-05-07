@@ -45,7 +45,7 @@ function LoginPage() {
     <div
       style={{
         minHeight: '100vh',
-        background: 'radial-gradient(circle at top, #dbeafe 0%, #eff6ff 35%, #e2e8f0 100%)',
+        background: 'radial-gradient(circle at top, rgba(96, 165, 250, 0.18) 0%, var(--bg) 42%, var(--bg) 100%)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -114,15 +114,15 @@ function LoginPage() {
 
         <section
           style={{
-            background: '#ffffff',
+            background: 'var(--surface)',
             borderRadius: 28,
             padding: 32,
             boxShadow: '0 24px 60px rgba(15, 23, 42, 0.12)'
           }}
         >
           <div style={{ marginBottom: 22 }}>
-            <h2 style={{ margin: 0, fontSize: 28, color: '#0f172a' }}>Sign in</h2>
-            <p style={{ margin: '10px 0 0', color: '#475569', lineHeight: 1.6 }}>
+            <h2 style={{ margin: 0, fontSize: 28, color: 'var(--text)' }}>Sign in</h2>
+            <p style={{ margin: '10px 0 0', color: 'var(--muted)', lineHeight: 1.6 }}>
               Use the bootstrap administrator credentials configured in{' '}
               <code>backend/src/main/resources/application.properties</code>
               {' '}on first startup.
@@ -145,7 +145,7 @@ function LoginPage() {
 
           <form onSubmit={handleSubmit}>
             <label style={{ display: 'block', marginBottom: 16 }}>
-              <span style={{ display: 'block', marginBottom: 8, color: '#0f172a', fontWeight: 600 }}>Username</span>
+              <span style={{ display: 'block', marginBottom: 8, color: 'var(--text)', fontWeight: 600 }}>Username</span>
               <input
                 name="username"
                 value={form.username}
@@ -154,16 +154,18 @@ function LoginPage() {
                 required
                 style={{
                   width: '100%',
-                  border: '1px solid #cbd5e1',
+                  border: '1px solid var(--border)',
                   borderRadius: 14,
                   padding: '14px 16px',
-                  fontSize: 16
+                  fontSize: 16,
+                  background: 'var(--surface)',
+                  color: 'var(--text)'
                 }}
               />
             </label>
 
             <label style={{ display: 'block', marginBottom: 22 }}>
-              <span style={{ display: 'block', marginBottom: 8, color: '#0f172a', fontWeight: 600 }}>Password</span>
+              <span style={{ display: 'block', marginBottom: 8, color: 'var(--text)', fontWeight: 600 }}>Password</span>
               <input
                 type="password"
                 name="password"
@@ -173,10 +175,12 @@ function LoginPage() {
                 required
                 style={{
                   width: '100%',
-                  border: '1px solid #cbd5e1',
+                  border: '1px solid var(--border)',
                   borderRadius: 14,
                   padding: '14px 16px',
-                  fontSize: 16
+                  fontSize: 16,
+                  background: 'var(--surface)',
+                  color: 'var(--text)'
                 }}
               />
             </label>

@@ -29,7 +29,7 @@ function LogoutButton() {
       style={{
         border: '1px solid rgba(255,255,255,0.35)',
         background: 'rgba(255,255,255,0.08)',
-        color: '#f8fafc',
+        color: 'var(--nav-text)',
         borderRadius: 999,
         padding: '10px 16px',
         cursor: busy ? 'wait' : 'pointer'
